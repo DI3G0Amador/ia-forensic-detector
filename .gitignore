@@ -1,0 +1,123 @@
+# =====================================
+# Python / FastAPI / Backend
+# =====================================
+__pycache__/
+*.py[cod]
+*$py.class
+*.pyc
+*.pyo
+*.pyd
+.Python
+pip-log.txt
+pip-delete-this-directory.txt
+.venv/
+venv/
+ENV/
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+.pytest_cache/
+.coverage
+coverage.xml
+htmlcov/
+*.egg-info/
+dist/
+build/
+*.egg
+*.so
+*.whl
+
+# =====================================
+# Node.js / React / Frontend / Vite
+# =====================================
+node_modules/
+frontend/node_modules/
+frontend/.vite/
+frontend/dist/
+frontend/.cache/
+frontend/.temp/
+.eslintcache
+.stylelintcache
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+# package-lock.json   # se preferir yarn ou pnpm, comente esta linha
+# yarn.lock           # se usar npm, comente esta
+pnpm-lock.yaml
+
+# =====================================
+# Dados pesados / Treinamento / Modelos / Testes
+# =====================================
+dataset_treino/
+dataset_treino/**/*
+meu_modelo_forense_v1/
+meu_modelo_forense_v1/**/*
+*.pt
+*.pth
+*.safetensors
+*.bin
+*.ckpt
+*.onnx
+tests/evaluation_results.csv
+tests/*.csv
+tests/images/*_processed.*
+debug_results_utf8.txt
+debug_output.txt
+test_results.txt
+*.log
+*.tmp
+*.bak
+*.swp
+
+# Pasta de skills/prompts do Antigravity (provavelmente não quer versionar)
+antigravity-awesome-skills/
+antigravity-awesome-skills/**/*
+antigravity-skills/
+skills/antigravity/
+
+# =====================================
+# IDEs, Editores e Arquivos do Sistema
+# =====================================
+.vscode/
+.vscode/*
+!.vscode/settings.json   # opcional: mantenha se quiser versionar configurações
+.idea/
+*.iml
+.DS_Store
+Thumbs.db
+ehthumbs.db
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# =====================================
+# Outros arquivos comuns que não devem ir pro Git
+# =====================================
+*.bak
+*.backup
+*.old
+*.tmp
+*.temp
+*.orig
+*.rej
+*.patch
+
+# Arquivos gerados por ferramentas de build/deploy
+Dockerfile.*    # se tiver variantes (ex: Dockerfile.dev)
+docker-compose.override.yml
+.railway/
+.railway.json
+discloud.config
+*.discloud
+
+# Segurança: nunca versionar chaves reais
+*.key
+*.pem
+*.crt
+*.csr

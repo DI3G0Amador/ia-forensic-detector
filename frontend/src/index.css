@@ -1,0 +1,440 @@
+@import "tailwindcss";
+
+/* ========================================
+   EXPLORAI FORENSE — BLACK & GOLD + NEON v4
+   Paleta: Preto + Dourado (#c9a84c) + Azul Neon (#00b4ff)
+   Typography: Outfit + JetBrains Mono
+   ======================================== */
+
+@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600&display=swap');
+
+@theme {
+  /* Core — Preto puro com nuances */
+  --color-bg-primary: #030303;
+  --color-bg-secondary: #0a0a0a;
+  --color-bg-card: #111111;
+  --color-bg-card-hover: #181818;
+  --color-bg-input: #0d0d0d;
+  --color-bg-elevated: #1a1a1a;
+
+  /* Borders — tom dourado sutil */
+  --color-border-default: #1f1a12;
+  --color-border-subtle: #161310;
+  --color-border-focus: #c9a84c;
+
+  /* Text */
+  --color-text-primary: #f0ece4;
+  --color-text-secondary: #a09882;
+  --color-text-muted: #5c5444;
+
+  /* Accent Primário — Dourado (Gold) */
+  --color-accent: #c9a84c;
+  --color-accent-hover: #b8963e;
+  --color-accent-glow: rgba(201, 168, 76, 0.15);
+  --color-accent-strong: rgba(201, 168, 76, 0.30);
+
+  /* Accent Secundário — Azul Neon */
+  --color-neon: #00b4ff;
+  --color-neon-glow: rgba(0, 180, 255, 0.12);
+  --color-neon-strong: rgba(0, 180, 255, 0.25);
+
+  /* Gold shades */
+  --color-gold: #c9a84c;
+  --color-gold-light: #e8c45a;
+  --color-gold-glow: rgba(201, 168, 76, 0.15);
+  --color-gold-strong: rgba(201, 168, 76, 0.30);
+
+  /* Violet — detalhe terciário */
+  --color-violet: #7c5cbf;
+  --color-violet-glow: rgba(124, 92, 191, 0.10);
+
+  /* Status Colors */
+  --color-danger: #f43f5e;
+  --color-danger-glow: rgba(244, 63, 94, 0.10);
+  --color-success: #10b981;
+  --color-success-glow: rgba(16, 185, 129, 0.10);
+  --color-warning: #f59e0b;
+  --color-warning-glow: rgba(245, 158, 11, 0.10);
+
+  /* Gradients */
+  --gradient-forensic: linear-gradient(160deg, #030303 0%, #0a0a0a 40%, #111111 100%);
+  --gradient-accent: linear-gradient(135deg, #c9a84c 0%, #e8c45a 50%, #c9a84c 100%);
+  --gradient-neon: linear-gradient(135deg, #00b4ff 0%, #0088cc 100%);
+  --gradient-gold-neon: linear-gradient(135deg, #c9a84c 0%, #00b4ff 100%);
+  --gradient-danger: linear-gradient(135deg, #f43f5e 0%, #e11d48 100%);
+  --gradient-success: linear-gradient(135deg, #10b981 0%, #059669 100%);
+  --gradient-card: linear-gradient(160deg, rgba(17, 17, 17, 0.9) 0%, rgba(10, 10, 10, 0.9) 100%);
+
+  /* Shadows */
+  --shadow-card: 0 2px 16px rgba(0, 0, 0, 0.6), 0 0 1px rgba(201, 168, 76, 0.04);
+  --shadow-card-hover: 0 8px 32px rgba(0, 0, 0, 0.7), 0 0 2px rgba(201, 168, 76, 0.08);
+  --shadow-glow-gold: 0 0 24px rgba(201, 168, 76, 0.10);
+  --shadow-glow-neon: 0 0 24px rgba(0, 180, 255, 0.10);
+  --shadow-glow-red: 0 0 24px rgba(244, 63, 94, 0.10);
+  --shadow-btn: 0 1px 3px rgba(0,0,0,0.5), 0 0 20px rgba(201, 168, 76, 0.12);
+
+  /* Radius */
+  --radius-sm: 0.375rem;
+  --radius-md: 0.625rem;
+  --radius-lg: 0.875rem;
+  --radius-xl: 1.25rem;
+
+  /* Font */
+  --font-sans: 'Outfit', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', 'Fira Code', monospace;
+}
+
+/* ========================================
+   BASE STYLES
+   ======================================== */
+
+@layer base {
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background: var(--color-bg-primary);
+    color: var(--color-text-primary);
+    min-height: 100vh;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    position: relative;
+  }
+
+  /* Grain overlay */
+  body::before {
+    content: '';
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 9999;
+    opacity: 0.018;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E");
+    background-repeat: repeat;
+    background-size: 128px;
+  }
+
+  /* Scrollbar — gold accented */
+  ::-webkit-scrollbar {
+    width: 5px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--color-border-default);
+    border-radius: 3px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--color-accent);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+
+  *:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+    border-radius: var(--radius-sm);
+  }
+
+  /* Links default to neon blue */
+  a {
+    color: var(--color-neon);
+    transition: color 0.2s ease;
+  }
+  a:hover {
+    color: var(--color-accent);
+  }
+}
+
+/* ========================================
+   COMPONENT UTILITIES
+   ======================================== */
+
+@layer components {
+  .card {
+    background: var(--gradient-card);
+    backdrop-filter: blur(12px);
+    border: 1px solid var(--color-border-default);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-card);
+    transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  .card:hover {
+    box-shadow: var(--shadow-card-hover);
+    border-color: color-mix(in srgb, var(--color-accent) 25%, var(--color-border-default));
+  }
+
+  /* Primary button — Gold gradient */
+  .btn-primary {
+    background: var(--gradient-accent);
+    color: #0a0a0a;
+    font-family: var(--font-sans);
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    padding: 0.75rem 1.75rem;
+    border-radius: var(--radius-md);
+    border: none;
+    cursor: pointer;
+    transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+    box-shadow: var(--shadow-btn);
+    position: relative;
+    overflow: hidden;
+  }
+
+  .btn-primary::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: -100%;
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,0.2), transparent);
+    transition: left 0.5s ease;
+  }
+
+  .btn-primary:hover::before {
+    left: 100%;
+  }
+
+  .btn-primary:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 4px 24px rgba(201, 168, 76, 0.3), 0 0 40px rgba(201, 168, 76, 0.1);
+  }
+
+  .btn-primary:active {
+    transform: translateY(0);
+  }
+
+  .btn-primary:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+    transform: none;
+    box-shadow: none;
+  }
+
+  /* Secondary button — Neon blue outline */
+  .btn-secondary {
+    background: transparent;
+    color: var(--color-neon);
+    font-family: var(--font-sans);
+    font-weight: 600;
+    padding: 0.75rem 1.75rem;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--color-neon);
+    cursor: pointer;
+    transition: all 0.2s ease;
+  }
+
+  .btn-secondary:hover {
+    background: var(--color-neon-glow);
+    box-shadow: 0 0 20px var(--color-neon-glow);
+  }
+
+  .input-field {
+    background: var(--color-bg-input);
+    border: 1px solid var(--color-border-default);
+    border-radius: var(--radius-md);
+    color: var(--color-text-primary);
+    font-family: var(--font-sans);
+    padding: 0.75rem 1rem;
+    width: 100%;
+    font-size: 0.9rem;
+    transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+    outline: none;
+  }
+
+  .input-field:focus {
+    border-color: var(--color-accent);
+    box-shadow: 0 0 0 3px var(--color-accent-glow), 0 0 16px var(--color-accent-glow);
+    background: var(--color-bg-secondary);
+  }
+
+  .input-field::placeholder {
+    color: var(--color-text-muted);
+  }
+
+  /* Badges */
+  .badge-ia {
+    background: var(--color-danger-glow);
+    color: var(--color-danger);
+    border: 1px solid rgba(244, 63, 94, 0.25);
+    padding: 0.3rem 0.85rem;
+    border-radius: 9999px;
+    font-size: 0.7rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    box-shadow: 0 0 12px var(--color-danger-glow);
+  }
+
+  .badge-real {
+    background: var(--color-success-glow);
+    color: var(--color-success);
+    border: 1px solid rgba(16, 185, 129, 0.25);
+    padding: 0.3rem 0.85rem;
+    border-radius: 9999px;
+    font-size: 0.7rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    box-shadow: 0 0 12px var(--color-success-glow);
+  }
+
+  .badge-incerto {
+    background: var(--color-warning-glow);
+    color: var(--color-warning);
+    border: 1px solid rgba(245, 158, 11, 0.25);
+    padding: 0.3rem 0.85rem;
+    border-radius: 9999px;
+    font-size: 0.7rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    box-shadow: 0 0 12px var(--color-warning-glow);
+  }
+
+  /* Scan animation — neon line */
+  @keyframes scan-line {
+    0% { top: 0%; opacity: 1; }
+    50% { opacity: 0.6; }
+    100% { top: 100%; opacity: 1; }
+  }
+
+  .scan-animation {
+    position: relative;
+    overflow: hidden;
+  }
+
+  .scan-animation::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    width: 100%;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, var(--color-neon), transparent);
+    box-shadow: 0 0 20px var(--color-neon), 0 0 60px var(--color-neon-glow);
+    animation: scan-line 2s ease-in-out infinite;
+  }
+
+  /* Pulse glow — gold */
+  @keyframes pulse-glow {
+    0%, 100% { box-shadow: 0 0 8px var(--color-accent-glow); }
+    50% { box-shadow: 0 0 32px var(--color-accent-strong), 0 0 64px var(--color-accent-glow); }
+  }
+
+  .pulse-glow {
+    animation: pulse-glow 2.5s ease-in-out infinite;
+  }
+
+  /* Tooltips */
+  .tooltip-wrapper {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    cursor: help;
+  }
+
+  .tooltip-wrapper .tooltip-content {
+    position: absolute;
+    bottom: calc(100% + 8px);
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 0.625rem 0.875rem;
+    background: var(--color-bg-elevated);
+    border: 1px solid var(--color-border-default);
+    border-radius: var(--radius-md);
+    color: var(--color-text-secondary);
+    font-size: 0.75rem;
+    line-height: 1.5;
+    white-space: normal;
+    width: max-content;
+    max-width: 280px;
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.6);
+    opacity: 0;
+    visibility: hidden;
+    transition: all 0.2s ease;
+    z-index: 100;
+    pointer-events: none;
+  }
+
+  .tooltip-wrapper .tooltip-content::after {
+    content: '';
+    position: absolute;
+    top: 100%;
+    left: 50%;
+    transform: translateX(-50%);
+    border: 6px solid transparent;
+    border-top-color: var(--color-border-default);
+  }
+
+  .tooltip-wrapper:hover .tooltip-content {
+    opacity: 1;
+    visibility: visible;
+    transform: translateX(-50%) translateY(-2px);
+  }
+
+  /* Metric card */
+  .metric-card {
+    padding: 0.875rem;
+    border-radius: var(--radius-md);
+    background: var(--color-bg-secondary);
+    border: 1px solid var(--color-border-subtle);
+    transition: all 0.2s ease;
+    cursor: default;
+  }
+
+  .metric-card:hover {
+    border-color: var(--color-accent);
+    background: var(--color-bg-input);
+    box-shadow: 0 0 16px var(--color-accent-glow);
+  }
+
+  /* Gauge animation */
+  @keyframes gauge-fill {
+    from { stroke-dashoffset: var(--gauge-circumference); }
+    to { stroke-dashoffset: var(--gauge-offset); }
+  }
+
+  .gauge-circle {
+    animation: gauge-fill 1.2s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+  }
+
+  /* Logo glow ring — gold */
+  .logo-ring {
+    box-shadow: 0 0 16px var(--color-accent-glow), 0 0 32px rgba(201, 168, 76, 0.06);
+    border: 2px solid rgba(201, 168, 76, 0.25);
+    transition: all 0.3s ease;
+  }
+
+  .logo-ring:hover {
+    box-shadow: 0 0 24px var(--color-accent-strong), 0 0 48px rgba(201, 168, 76, 0.1);
+    border-color: rgba(201, 168, 76, 0.5);
+  }
+
+  /* Gold divider line */
+  .gold-divider {
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--color-accent), transparent);
+    opacity: 0.3;
+  }
+}
