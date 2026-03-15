@@ -23,11 +23,11 @@ class Settings(BaseSettings):
     API_PORT: int = 8000
     
     # URL do PocketBase (banco de dados)
-    POCKETBASE_URL: str = "http://127.0.0.1:8090"
+    POCKETBASE_URL: str = "http://pocketbase:8090"
     
     # Credenciais de Admin do PocketBase
-    POCKETBASE_ADMIN_EMAIL: str = "admin@explorai.com"
-    POCKETBASE_ADMIN_PASSWORD: str = "admin12345"
+    POCKETBASE_ADMIN_EMAIL: str = "diego.dlas.ia@gmail.com"
+    POCKETBASE_ADMIN_PASSWORD: str = "Teste@123456!"
     
     # Origens permitidas para CORS (separadas por vírgula no .env)
     CORS_ORIGINS: list[str] = ["http://localhost:5173", "http://localhost:3000"]

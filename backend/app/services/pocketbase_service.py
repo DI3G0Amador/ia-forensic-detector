@@ -1,8 +1,5 @@
 """
 Serviço dedicado para comunicação com o PocketBase.
-
-Centraliza toda a lógica de autenticação, gerenciamento de créditos
-e registro de análises, removendo essa responsabilidade do router.
 """
 import json
 import logging
@@ -27,7 +24,6 @@ async def _get_admin_token(client: AsyncClient) -> str:
     global _admin_token, _admin_token_expiry
     agora = datetime.now(timezone.utc)
     
-    # Reutiliza se tiver cache válido (uns 10 minutos de safety margin)
     if _admin_token and _admin_token_expiry and agora < (_admin_token_expiry - timedelta(minutes=10)):
         return _admin_token
         
@@ -39,7 +35,6 @@ async def _get_admin_token(client: AsyncClient) -> str:
         response.raise_for_status()
         data = response.json()
         _admin_token = data["token"]
-        # PocketBase admin tokens generally last 14 days, but let's parse or just cache for an hour
         _admin_token_expiry = agora + timedelta(hours=1)
         return _admin_token
     except Exception as e:
@@ -48,12 +43,7 @@ async def _get_admin_token(client: AsyncClient) -> str:
 
 
 async def authenticate_user(client: AsyncClient, authorization: str) -> str:
-    """
-    Valida o token Bearer com o PocketBase e retorna o user_id.
-    
-    Raises:
-        HTTPException: 401 se token inválido, 500 se erro de comunicação.
-    """
+    """Valida o token Bearer com o PocketBase e retorna o user_id."""
     try:
         response = await client.post(
             f"{POCKETBASE_URL}/api/collections/users/auth-refresh",
@@ -71,16 +61,7 @@ async def authenticate_user(client: AsyncClient, authorization: str) -> str:
 
 
 async def get_or_create_credits(client: AsyncClient, user_id: str, authorization: str) -> tuple[str, int]:
-    """
-    Consulta os créditos do usuário. Se não existir registro, cria um com 5 créditos.
-    Faz reset automático se passaram mais de 24h desde o último reset.
-    
-    Returns:
-        Tupla (credit_id, credits_left).
-        
-    Raises:
-        HTTPException: 500 se erro na consulta ou múltiplos registros.
-    """
+    """Consulta os créditos do usuário. Se não existir, cria um com 5 créditos."""
     try:
         credits_response = await client.get(
             f"{POCKETBASE_URL}/api/collections/credits/records",
@@ -95,12 +76,11 @@ async def get_or_create_credits(client: AsyncClient, user_id: str, authorization
 
         if not items:
             admin_token = await _get_admin_token(client)
-            # Criar registro de créditos inicial para novo usuário
             create_response = await client.post(
                 f"{POCKETBASE_URL}/api/collections/credits/records",
                 json={
                     "user": user_id,
-                    "credits_left": 5,
+                    "credits_remaining": 5, # CORRIGIDO AQUI
                     "last_reset": agora.strftime("%Y-%m-%d %H:%M:%S.000Z")
                 },
                 headers={"Authorization": admin_token, "Content-Type": "application/json"}
@@ -114,9 +94,8 @@ async def get_or_create_credits(client: AsyncClient, user_id: str, authorization
 
         credit_record = items[0]
         credit_id = credit_record["id"]
-        credits_left = credit_record.get("credits_left", 0)
+        credits_remaining = credit_record.get("credits_remaining", 0) # CORRIGIDO AQUI
 
-        # Verificar se precisa resetar (> 24h)
         last_reset_str = credit_record.get("last_reset", "")
         try:
             if last_reset_str:
@@ -131,15 +110,15 @@ async def get_or_create_credits(client: AsyncClient, user_id: str, authorization
             reset_response = await client.patch(
                 f"{POCKETBASE_URL}/api/collections/credits/records/{credit_id}",
                 json={
-                    "credits_left": 5,
+                    "credits_remaining": 5, # CORRIGIDO AQUI
                     "last_reset": agora.strftime("%Y-%m-%d %H:%M:%S.000Z")
                 },
                 headers={"Authorization": admin_token, "Content-Type": "application/json"}
             )
             reset_response.raise_for_status()
-            credits_left = 5
+            credits_remaining = 5
 
-        return credit_id, credits_left
+        return credit_id, credits_remaining
 
     except HTTPException:
         raise
@@ -147,12 +126,12 @@ async def get_or_create_credits(client: AsyncClient, user_id: str, authorization
         raise HTTPException(status_code=500, detail=f"Erro ao consultar ou atualizar créditos: {str(e)}")
 
 
-async def deduct_credit(client: AsyncClient, credit_id: str, credits_left: int, authorization: str) -> None:
+async def deduct_credit(client: AsyncClient, credit_id: str, credits_remaining: int, authorization: str) -> None:
     """Desconta 1 crédito do registro do usuário no PocketBase (Requer Admin)."""
     admin_token = await _get_admin_token(client)
     await client.patch(
         f"{POCKETBASE_URL}/api/collections/credits/records/{credit_id}",
-        json={"credits_left": credits_left},
+        json={"credits_remaining": credits_remaining}, # CORRIGIDO AQUI
         headers={"Authorization": admin_token, "Content-Type": "application/json"}
     )
 
@@ -168,8 +147,8 @@ async def save_analysis_log(
             json={
                 "user": user_id,
                 "result_json": json.dumps(analysis_response),
-                "is_ia": is_ia,
-                "created": datetime.now(timezone.utc).isoformat()
+                # Transformando o booleano 'is_ia' na classificação textual que o banco espera
+                "classification": "Provável IA" if is_ia else "Provável Real",
             },
             headers={"Authorization": admin_token, "Content-Type": "application/json"}
         )

@@ -1,21 +1,18 @@
-version: '3.9'
-
 services:
-
   pocketbase:
-    image: ghcr.io/muchobien/pocketbase:latest # Imagem oficial/community mantida e atualizada
+    image: ghcr.io/muchobien/pocketbase:latest
     container_name: explorai-pocketbase
     restart: unless-stopped
     ports:
-      - "8090:8090" # API + Admin UI
-      - "8091:8091" # (opcional) realtime subscriptions
+      - "8090:8090"
+      - "8091:8091"
     volumes:
       - pocketbase_data:/pb_data
-      - ./pocketbase/pb_hooks:/pb_hooks # Se você usar JS hooks
+      - ./pocketbase/pb_hooks:/pb_hooks
       - ./pocketbase/pb_migrations:/pb_migrations
     environment:
-      - POCKETBASE_ADMIN_EMAIL=admin@explorai.com # mude para o seu
-      - POCKETBASE_ADMIN_PASSWORD=supersecure123 # mude imediatamente!
+      - POCKETBASE_ADMIN_EMAIL=admin@explorai.com
+      - POCKETBASE_ADMIN_PASSWORD=Senha@Segura1234
     command: serve --http=0.0.0.0:8090 --dir=/pb_data
     healthcheck:
       test: [ "CMD", "wget", "--spider", "http://localhost:8090/api/health" ]
@@ -30,21 +27,21 @@ services:
     container_name: explorai-backend
     restart: unless-stopped
     ports:
-      - "8000:8000" # Porta do FastAPI (uvicorn)
+      - "8000:8000"
     volumes:
       - ./backend:/app
-      - ./meu_modelo_forense_v1:/app/meu_modelo_forense_v1:ro # modelo read-only
+      - ./.env:/app/.env:ro
+      - ./meu_modelo_forense_v1:/app/meu_modelo_forense_v1:ro
     environment:
       - PYTHONUNBUFFERED=1
       - POCKETBASE_URL=http://pocketbase:8090
-      - DEBUG=true # mude para false em prod
-      - SECRET_KEY=seu-secret-muito-longo-aqui
-      # adicione outras vars do .env se precisar (ex: chaves de API)
+      - DEBUG=true
+    env_file:
+      - .env
     depends_on:
       pocketbase:
         condition: service_healthy
-    command: >
-      uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
 
   frontend:
     build:
@@ -53,19 +50,16 @@ services:
     container_name: explorai-frontend
     restart: unless-stopped
     ports:
-      - "5173:5173" # Vite dev server
+      - "5173:5173"
     volumes:
       - ./frontend:/app
-      - /app/node_modules # evita re-instalar node_modules toda vez
+      - /app/node_modules # Volume anônimo para proteger os módulos internos
     environment:
-      - VITE_API_URL=http://localhost:8000 # O browser acessa via localhost
+      - VITE_API_URL=http://localhost:8000
       - VITE_POCKETBASE_URL=http://localhost:8090
     depends_on:
       - backend
-    # Se usar Vite dev server (para desenvolvimento):
     command: pnpm dev --host 0.0.0.0
-    # Se preferir build estático + Nginx (mais leve para testes/prod):
-    # command: pnpm build && npx serve -s dist -l tcp://0.0.0.0:80
 
 volumes:
   pocketbase_data:

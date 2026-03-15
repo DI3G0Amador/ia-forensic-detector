@@ -15,14 +15,18 @@ export default defineConfig({
   },
   server: {
     port: 5173,
+    // Permite que o container receba conexões externas
+    host: true,
     proxy: {
       '/api': {
-        target: 'http://localhost:8000',
+        // Aponta para o container "backend" do docker-compose
+        target: 'http://backend:8000',
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/api/, ''),
       },
       '/pb': {
-        target: 'http://127.0.0.1:8090',
+        // Aponta para o container "pocketbase" do docker-compose
+        target: 'http://pocketbase:8090',
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/pb/, ''),
       },
