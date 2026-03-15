@@ -15,12 +15,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 WORKDIR /app
 
 # Instalar dependências do Python
-COPY requirements.txt .
+COPY backend/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 # O código é montado via volume no docker-compose para desenvolvimento,
 # mas copiamos aqui para garantir que o container funcione de forma independente.
-COPY . .
+COPY backend/ .
 
 # Expõe a porta do FastAPI
 EXPOSE 8000
