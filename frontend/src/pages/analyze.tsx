@@ -5,22 +5,25 @@ import { ResultCard } from '@/components/result-card'
 import { Shield, RotateCcw, Loader2 } from 'lucide-react'
 
 export function AnalyzePage() {
+  const [selectedFile, setSelectedFile] = useState<File | null>(null)
   const [previewUrl, setPreviewUrl] = useState<string>('')
   const [imageBase64, setImageBase64] = useState<string>('')
   const analysis = useAnalysis()
 
-  const handleImageReady = (base64: string, preview: string) => {
+  const handleImageReady = (file: File, base64: string, preview: string) => {
+    setSelectedFile(file)
     setImageBase64(base64)
     setPreviewUrl(preview)
     analysis.reset()
   }
 
   const handleAnalyze = () => {
-    if (!imageBase64) return
-    analysis.mutate({ image_base64: imageBase64 })
+    if (!selectedFile) return
+    analysis.mutate(selectedFile)
   }
 
   const handleReset = () => {
+    setSelectedFile(null)
     setPreviewUrl('')
     setImageBase64('')
     analysis.reset()

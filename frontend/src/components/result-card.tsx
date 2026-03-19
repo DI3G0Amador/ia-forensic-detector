@@ -1,5 +1,5 @@
 import type { AnalysisResponse } from '@/types/analysis'
-import { ShieldAlert, ShieldCheck, HelpCircle, Zap, Activity, BarChart3, Sun, Maximize, Info } from 'lucide-react'
+import { ShieldAlert, ShieldCheck, HelpCircle, Zap, Activity, BarChart3, Maximize, Info } from 'lucide-react'
 
 interface ResultCardProps {
   result: AnalysisResponse
@@ -45,22 +45,22 @@ export function ResultCard({ result, previewUrl }: ResultCardProps) {
       tooltip: 'Error Level Analysis — Detecta diferenças nos níveis de compressão JPEG. Imagens editadas ou geradas por IA apresentam inconsistências na compressão. Score > 0.8 indica alta probabilidade de manipulação.',
     },
     {
-      label: 'FFT Score',
-      value: result.fft_score.toFixed(4),
+      label: 'PRNU Var',
+      value: result.prnu_var.toFixed(4),
       icon: Activity,
-      tooltip: 'Fast Fourier Transform — Analisa padrões de frequência na imagem. Imagens de IA geralmente possuem picos periódicos no espectro de frequência que câmeras reais não produzem.',
+      tooltip: 'Photo Response Non-Uniformity — Analisa o ruído microscópico de silício do sensor. Câmeras reais deixam uma "assinatura" fixa na imagem. Imagens geradas ou editadas quebram esse padrão ou possuem ruído sintético uniforme.',
     },
     {
-      label: 'Entropia',
-      value: result.entropy_approx.toFixed(1),
+      label: 'CFA Grad',
+      value: result.cfa_grad.toFixed(4),
       icon: BarChart3,
-      tooltip: 'Mede a complexidade e aleatoriedade dos pixels. Fotos reais tendem a ter entropia mais variada, enquanto imagens de IA podem ter padrões mais uniformes e previsíveis.',
+      tooltip: 'Color Filter Array — Verifica o padrão de interpolação Bayer. Sensores reais usam grades de cores específicas. Geradores de IA falham ao replicar a microestrutura de interpolação perfeita de um sensor físico.',
     },
     {
-      label: 'Brilho',
-      value: result.brightness_avg.toFixed(1),
-      icon: Sun,
-      tooltip: 'Média de brilho dos pixels (0-255). Combinado com a variância, ajuda a identificar condições de iluminação artificiais típicas de imagens geradas por IA.',
+      label: 'ML Model',
+      value: result.ml_score.toFixed(2),
+      icon: ShieldCheck,
+      tooltip: 'Confiança do Modelo ViT — Inferência profunda da rede neural vision transformer calibrada especificamente para este sistema. Representa a confiança bruta do modelo na classificação.',
     },
     {
       label: 'Dimensões',

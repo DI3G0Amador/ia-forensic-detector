@@ -1,19 +1,15 @@
 import os
 import csv
-import json
 import sys
 from pathlib import Path
-import numpy as np
-from PIL import Image
-import base64
-from io import BytesIO
+
+# Removido: import base64 (Não precisamos mais disso para a imagem!)
 
 # Adiciona o diretório raiz do backend ao PYTHONPATH
-import sys
 backend_path = Path(__file__).parent.parent / "backend"
 sys.path.insert(0, str(backend_path.resolve()))
 
-# Agora podemos importar exatamente como o servidor faria
+# Importa a função do backend
 from app.services.forense import analyze_image
 
 # Configurações
@@ -21,11 +17,10 @@ TEST_IMAGES_DIR = Path(__file__).parent / "images"
 GROUND_TRUTH_FILE = Path(__file__).parent / "ground_truth.csv"
 OUTPUT_CSV = Path(__file__).parent / "evaluation_results.csv"
 
-# Mapeamento de classificação textual -> rótulo binário (1 = IA, 0 = não-IA)
 CLASS_TO_LABEL = {
     "Provável IA": 1,
     "Provável real": 0,
-    "Incerto": 0   # tratamos Incerto como negativo por enquanto
+    "Incerto": 0   # Conservador: tratamos Incerto como negativo 
 }
 
 def load_ground_truth():
@@ -50,20 +45,18 @@ def load_ground_truth():
     return data
 
 def analyze_local_image(image_path: Path):
-    """Simula o que o endpoint faz: abre imagem -> base64 -> chama analyze_image"""
+    """Simula o que o endpoint faz: recebe os bytes do arquivo e analisa."""
     with open(image_path, "rb") as f:
         img_bytes = f.read()
     
-    # Converte para base64 (como o frontend envia)
-    img_base64 = base64.b64encode(img_bytes).decode("utf-8")
-    
-    # Chama a função real de análise (a mesma do backend)
-    result = analyze_image(img_base64)
+    # --- MÁGICA AQUI: O motor forense calibrado aceita os bytes crus diretamente ---
+    result = analyze_image(img_bytes)
     
     return result
 
 def main():
     from app.services.ml_service import init_ml_model
+    # Inicializa o modelo (já carregando os novos pesos do Swin Transformer se existirem)
     init_ml_model()
     
     test_cases = load_ground_truth()
@@ -79,11 +72,10 @@ def main():
             api_result = analyze_local_image(case["path"])
             
             pred_class = api_result.get("classification", "Desconhecido")
-            pred_binary = CLASS_TO_LABEL.get(pred_class, 0)  # Incerto -> 0
+            pred_binary = CLASS_TO_LABEL.get(pred_class, 0) 
             
             true_bin = case["true_binary"]
             
-            # Atualiza matriz de confusão
             if pred_binary == 1 and true_bin == 1:
                 tp += 1
             elif pred_binary == 1 and true_bin == 0:
@@ -93,16 +85,16 @@ def main():
             elif pred_binary == 0 and true_bin == 1:
                 fn += 1
             
+            # --- ATUALIZADO: Extraindo as novas métricas físicas e ML ---
             row = {
                 "filename": case["path"].relative_to(TEST_IMAGES_DIR),
                 "true_label": case["true_label"],
                 "predicted_class": pred_class,
-                "fake_score": api_result.get("fake_score"),
-                "ia_probability_percent": api_result.get("ia_probability_percent", 0),
+                "fake_score": api_result.get("fake_score", 0),
                 "ml_score": api_result.get("ml_score", 0),
-                "ela_score": api_result.get("ela_score"),
-                "fft_score": api_result.get("fft_score"),
-                "entropy_approx": api_result.get("entropy_approx")
+                "ela_score": api_result.get("ela_score", 0),
+                "prnu_var": api_result.get("prnu_var", 0), # A chave da calibração
+                "cfa_grad": api_result.get("cfa_grad", 0)  # Verificador de bordas do sensor
             }
             results.append(row)
             
@@ -110,14 +102,12 @@ def main():
             print(f"Erro na imagem {case['path'].name}: {e}")
             continue
 
-    # Salva resultados detalhados
     if results:
         with open(OUTPUT_CSV, "w", encoding="utf-8", newline="") as f:
             writer = csv.DictWriter(f, fieldnames=results[0].keys())
             writer.writeheader()
             writer.writerows(results)
 
-    # Métricas
     total = tp + tn + fp + fn
     if total == 0:
         print("Nenhuma imagem processada com sucesso.")
@@ -137,12 +127,11 @@ def main():
     print(f"Real real   {fp:3d}           {tn:3d}")
     print("-"*40)
     print(f"Accuracy:  {accuracy:.3f}")
-    print(f"Precision: {precision:.3f}  (de IA detectada, quantas eram realmente IA)")
-    print(f"Recall:    {recall:.3f}    (das imagens IA reais, quantas pegamos)")
+    print(f"Precision: {precision:.3f}  (De tudo que eu chamei de IA, quanto era mesmo IA?)")
+    print(f"Recall:    {recall:.3f}  (De todas as IAs reais do dataset, quantas eu capturei?)")
     print(f"F1-score:  {f1:.3f}")
-    print(f"Falsos positivos: {fp}  ({fp/total:.1%})")
-    print(f"Falsos negativos: {fn}  ({fn/total:.1%})")
     print("="*60)
+    print(f"Resultados detalhados salvos em: {OUTPUT_CSV.name}")
 
 if __name__ == "__main__":
     main()

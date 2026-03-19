@@ -1,29 +1,45 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import api from '@/lib/axios'
-import type { AnalysisRequest, AnalysisResponse } from '@/types/analysis'
+import type { AnalysisResponse } from '@/types/analysis'
 import { isAxiosError } from 'axios'
 
-/**
- * Hook para executar a análise forense de imagem.
- * Usa TanStack Query mutation para gerenciar estado da requisição.
- */
 export function useAnalysis() {
   const queryClient = useQueryClient()
-  
+
   return useMutation({
-    mutationFn: async (data: AnalysisRequest): Promise<AnalysisResponse> => {
+    mutationFn: async (file: File | Blob): Promise<AnalysisResponse> => {
       try {
-        const response = await api.post<AnalysisResponse>('/analysis/analyze', data)
+        if (!file || !(file instanceof Blob)) {
+          throw new Error("O arquivo selecionado é inválido ou não foi carregado corretamente.");
+        }
+
+        // Envia o arquivo real via multipart/form-data
+        const response = await api.postForm<AnalysisResponse>('/analysis/analyze', {
+          file: file 
+        })
+
+        if (!response.data) {
+          throw new Error("O servidor retornou uma resposta vazia.");
+        }
+
         return response.data
       } catch (error) {
-        if (isAxiosError(error) && error.response?.data?.detail) {
-          throw new Error(error.response.data.detail)
+        if (isAxiosError(error)) {
+          const detail = error.response?.data?.detail;
+          const errorMessage = Array.isArray(detail) ? detail[0].msg : detail;
+          throw new Error(errorMessage || error.message || "Erro na comunicação com o servidor.");
         }
-        throw error
+        
+        // Trata erros de conversão ou outros erros de runtime
+        const message = error instanceof Error ? error.message : String(error);
+        if (message.includes('convert undefined or null to object')) {
+          throw new Error("Erro interno ao preparar o arquivo. Tente recarregar a página.");
+        }
+        throw new Error(message);
       }
     },
     onSuccess: (data) => {
-      // Atualiza o cache de créditos localmente sem precisar fazer outro request
+      // Atualiza o cache global de créditos com o valor retornado
       queryClient.setQueryData(['credits'], data.credits_remaining)
     },
     onError: (error) => {

@@ -1,21 +1,20 @@
-/** Resposta da API de análise forense (espelho do backend AnalysisResponse) */
+/** * Resposta da API de análise forense (espelho exato do backend AnalysisResponse) 
+ */
 export interface AnalysisResponse {
   ia_probability_percent: number
   classification_text: string
   classification: 'Provável IA' | 'Provável real' | 'Incerto'
 
-  // Métricas forenses
+  // Métricas forenses físicas e neurais (ATUALIZADAS)
   received_size: string
-  brightness_avg: number
-  brightness_var: number
   ela_score: number
-  entropy_approx: number
-  fft_score: number
-  fake_score: number
+  prnu_var: number      // Novo: Ruído de silício do sensor
+  cfa_grad: number      // Novo: Interpolação de cor (Bayer)
+  ml_score: number      // Novo: Confiança bruta do modelo ViT/Swin
+  fake_score: number    // Score matemático final da fusão híbrida (0-1)
 
   // Visuais
-  ela_heatmap_full: string | null
-  ela_heatmap_base64: string | null
+  ela_heatmap_full: string | null // Data URI base64 pronto para tag <img>
 
   // Freemium
   upsell_message: string
@@ -24,7 +23,11 @@ export interface AnalysisResponse {
   credit_message: string
 }
 
-/** Request body para o endpoint de análise */
-export interface AnalysisRequest {
-  image_base64: string
-}
+/** * Request body para o endpoint de análise
+ * NOTA: Como agora enviamos o File cru via FormData (multipart/form-data),
+ * não precisamos mais tipar o payload JSON.
+ * Você pode deletar essa interface antiga com segurança!
+ */
+// export interface AnalysisRequest {
+//   image_base64: string
+// }

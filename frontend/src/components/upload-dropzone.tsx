@@ -2,7 +2,7 @@ import { useCallback, useState, useRef } from 'react'
 import { Upload, Image as ImageIcon, X } from 'lucide-react'
 
 interface UploadDropzoneProps {
-  onImageReady: (base64: string, preview: string) => void
+  onImageReady: (file: File, base64: string, preview: string) => void
   disabled?: boolean
 }
 
@@ -36,7 +36,7 @@ export function UploadDropzone({ onImageReady, disabled }: UploadDropzoneProps) 
 
         // Extrai a parte base64 pura (sem o prefixo data:image/...;base64,)
         const base64 = dataUrl.split(',')[1]
-        onImageReady(base64, dataUrl)
+        onImageReady(file, base64, dataUrl)
       }
       reader.readAsDataURL(file)
     },

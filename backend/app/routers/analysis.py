@@ -1,12 +1,12 @@
 import asyncio
 import logging
-from fastapi import APIRouter, HTTPException, Request, Depends
+from fastapi import APIRouter, HTTPException, Request, Depends, UploadFile, File
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from slowapi import Limiter
 from slowapi.util import get_remote_address
 from httpx import AsyncClient
 
-from ..schemas.request import AnalysisRequest
+# Removido: from ..schemas.request import AnalysisRequest (Não usamos mais JSON para a imagem)
 from ..schemas.response import AnalysisResponse
 from ..services.forense import analyze_image
 from ..services.pocketbase_service import (
@@ -44,17 +44,20 @@ async def get_credits(credentials: HTTPAuthorizationCredentials = Depends(securi
 @limiter.limit("5/minute")
 async def analyze_endpoint(
     request: Request,
-    analysis_request: AnalysisRequest,
+    file: UploadFile = File(...), # <-- A MÁGICA DO MULTIPART ACONTECE AQUI
     credentials: HTTPAuthorizationCredentials = Depends(security)
 ) -> AnalysisResponse:
     """
-    Endpoint principal de análise forense com imagem.
+    Endpoint principal de análise forense com imagem via Upload Direto.
 
     Aplica as regras Freemium integradas com PocketBase:
     - O endpoint é limitado a 5 requests por minuto por IP.
     - O usuário possui créditos diários. O reset é feito a cada 24 horas.
     - Autenticação e informações de crédito vêm do PocketBase.
     """
+    if not file.content_type.startswith("image/"):
+        raise HTTPException(status_code=400, detail="O arquivo enviado não é uma imagem válida.")
+
     authorization = f"Bearer {credentials.credentials}"
 
     async with AsyncClient(timeout=10.0) as client:
@@ -66,7 +69,12 @@ async def analyze_endpoint(
 
         # 3. Executar análise forense (em thread separada para não bloquear o event loop)
         try:
-            result = await asyncio.to_thread(analyze_image, analysis_request.image_base64)
+            # Lê os bytes puros da memória
+            image_bytes = await file.read()
+            
+            # Passa os bytes crus diretamente para o nosso motor calibrado
+            result = await asyncio.to_thread(analyze_image, image_bytes)
+            
             fake_score = result.get("fake_score", 0.0)
             classification = result.get("classification", "Incerto")
         except ValueError as e:
@@ -90,20 +98,18 @@ async def analyze_endpoint(
 
         ia_probability_percent = round(fake_score * 100, 1)
 
-        # 5. Montar response tipado
+        # 5. Montar response tipado (Atualizado com as novas métricas físicas e ML)
         analysis_response = AnalysisResponse(
             ia_probability_percent=ia_probability_percent,
             classification_text=f"Probabilidade de IA: {ia_probability_percent}% - {classification}",
             classification=classification,
             received_size=result.get("received_size", ""),
-            brightness_avg=result.get("brightness_avg", 0.0),
-            brightness_var=result.get("brightness_var", 0.0),
             ela_score=result.get("ela_score", 0.0),
-            entropy_approx=result.get("entropy_approx", 0.0),
-            fft_score=result.get("fft_score", 0.0),
+            prnu_var=result.get("prnu_var", 0.0),      # Nova estrela: Ruído de silício
+            cfa_grad=result.get("cfa_grad", 0.0),      # Nova estrela: Interpolação de cor
+            ml_score=result.get("ml_score", 0.0),      # Nova estrela: Confiança crua do ViT
             fake_score=fake_score,
-            ela_heatmap_full=result.get("ela_heatmap_full"),
-            ela_heatmap_base64=result.get("ela_heatmap_base64"),
+            ela_heatmap_full=result.get("ela_heatmap_full", ""),
             upsell_message="Quer o relatório completo com PDF, heatmap em alta qualidade e análise técnica detalhada por apenas R$ 100,00? Clique aqui.",
             credits_remaining=credits_left,
             credit_used=credit_used,
