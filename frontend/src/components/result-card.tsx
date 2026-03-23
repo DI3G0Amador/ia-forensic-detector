@@ -235,15 +235,133 @@ export function ResultCard({ result, previewUrl }: ResultCardProps) {
         </div>
       </div>
 
-      {/* Upsell */}
+      {/* Avaliação Multi-Agentes (Freemium: Mostramos apenas os votos, escondemos as explicações) */}
+      {result.agent_reports && result.agent_reports.length > 0 && (
+        <div className="card p-6 border border-[var(--color-accent)]/20 relative overflow-hidden">
+          <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-violet-500 to-indigo-500" />
+          <h3 className="text-sm font-semibold mb-4 flex items-center gap-2" style={{ color: 'var(--color-text-primary)' }}>
+            <span className="text-lg">🤖</span> Júri de Inteligência Artificial
+            <Tooltip text="Nosso sistema de agentes especializados avaliou sua imagem independentemente. Compre o laudo premium para ler os pareceres técnicos completos de cada um." />
+          </h3>
+          
+          <div className="space-y-3">
+            {result.agent_reports.map((agent, i) => {
+              const isAi = agent.score > 0.55;
+              const isReal = agent.score < 0.45;
+              
+              return (
+                <div key={i} className="flex items-center justify-between p-3 rounded-md bg-[var(--color-bg-primary)] border border-[var(--color-border-subtle)]">
+                  <div className="flex items-center gap-3">
+                    <div className={`w-2 h-2 rounded-full ${isAi ? 'bg-[var(--color-danger)]' : isReal ? 'bg-[var(--color-success)]' : 'bg-[var(--color-warning)]'}`} />
+                    <span className="text-sm font-medium">{agent.agent_name}</span>
+                  </div>
+                  
+                  <div className="flex items-center gap-4">
+                    <div className="flex flex-col items-end">
+                      <span className="text-xs font-semibold" style={{ color: isAi ? 'var(--color-danger)' : isReal ? 'var(--color-success)' : 'var(--color-warning)' }}>
+                        {isAi ? 'Voto: IA' : isReal ? 'Voto: Real' : 'Voto: Incerto'}
+                      </span>
+                      <span className="text-[0.65rem] text-[var(--color-text-muted)]">
+                        Confiança: {agent.confidence}%
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          
+          {/* Supervisor Summary (Veredito Oculto) */}
+          {result.supervisor_confidence && (
+            <div className="mt-5 p-3 rounded-lg bg-indigo-500/10 border border-indigo-500/20 flex flex-col items-center text-center">
+              <span className="text-xs uppercase tracking-wider font-semibold text-indigo-400 mb-1">Veredito do Agente Supervisor</span>
+              <span className="text-sm text-[var(--color-text-secondary)]">
+                Síntese final processada com {result.supervisor_confidence}% de confiança.
+              </span>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Freemium Upsell CTA Fortalecido */}
       <div
-        className="card p-5 text-center text-sm"
+        className="card p-6 text-center shadow-lg relative overflow-hidden"
         style={{
-          background: 'linear-gradient(135deg, rgba(139,92,246,0.08) 0%, rgba(59,130,246,0.08) 100%)',
-          borderColor: 'rgba(139,92,246,0.2)',
+          background: 'linear-gradient(135deg, rgba(139,92,246,0.1) 0%, rgba(59,130,246,0.1) 100%)',
+          borderColor: 'rgba(139,92,246,0.3)',
         }}
       >
-        <p style={{ color: 'var(--color-text-secondary)' }}>{result.upsell_message}</p>
+        <div className="absolute -top-10 -right-10 w-32 h-32 bg-purple-500/20 rounded-full blur-3xl mix-blend-screen" />
+        
+        <h4 className="text-lg font-bold mb-2 bg-gradient-to-r from-violet-400 to-indigo-400 bg-clip-text text-transparent">
+          Desbloqueie o Laudo Forense Completo
+        </h4>
+        <p className="text-sm leading-relaxed mb-5 max-w-lg mx-auto" style={{ color: 'var(--color-text-secondary)' }}>
+          Quer ler os relatórios detalhados com as justificativas técnicas geradas por cada um dos 4 Agentes de IA? 
+          Baixe o PDF Premium para provas legais e análises profundas.
+        </p>
+        
+        <button 
+          onClick={async () => {
+            if (!result.analysis_id) return;
+            
+            // Lógica de Bloqueio Freemium (Sprint 6)
+            if (result.plan === 'free' || !result.plan) {
+              const confirmPay = window.confirm(
+                "Este é um Laudo Premium detalhado.\n\n" + 
+                "Deseja gerar um PIX de R$ 49,90 para desbloquear este documento agora?"
+              );
+              if (!confirmPay) return;
+              
+              try {
+                const token = localStorage.getItem('token');
+                const payRes = await fetch(`http://127.0.0.1:8000/payments/buy-report/${result.analysis_id}`, {
+                  method: 'POST',
+                  headers: { 'Authorization': `Bearer ${token}` }
+                });
+                const payData = await payRes.json();
+                
+                if (payData.pix_payload) {
+                  alert("PIX Gerado! Copie o código abaixo e pague no seu banco:\n\n" + payData.pix_payload);
+                  // Em uma implementação real, abriríamos um modal com QR Code e Polling
+                  return;
+                }
+              } catch (err) {
+                alert("Erro ao processar pagamento: " + err);
+                return;
+              }
+            }
+
+            try {
+              const token = localStorage.getItem('token');
+              const res = await fetch(`http://127.0.0.1:8000/report/${result.analysis_id}/download`, {
+                headers: { 'Authorization': `Bearer ${token}` }
+              });
+              
+              if (res.status === 402 || res.status === 403) {
+                alert("Pagamento pendente ou plano insuficiente para baixar este laudo.");
+                return;
+              }
+
+              if (!res.ok) throw new Error('Falha no download. Verifique se o pagamento foi processado.');
+              
+              const blob = await res.blob();
+              const url = window.URL.createObjectURL(blob);
+              const a = document.createElement('a');
+              a.href = url;
+              a.download = `laudo_forense_${result.analysis_id}.pdf`;
+              document.body.appendChild(a);
+              a.click();
+              window.URL.revokeObjectURL(url);
+            } catch (err) {
+              alert('Erro ao baixar laudo: ' + err);
+            }
+          }}
+          className="px-6 py-2.5 rounded-lg text-sm font-bold tracking-wide transition-all shadow-[0_0_15px_rgba(139,92,246,0.5)] hover:shadow-[0_0_25px_rgba(139,92,246,0.7)] hover:-translate-y-0.5 mt-2" 
+          style={{ background: 'linear-gradient(to right, #8b5cf6, #6366f1)', color: '#ffffff' }}
+        >
+          🔒 Baixar Laudo Premium (R$ 49,90)
+        </button>
       </div>
     </div>
   )

@@ -19,6 +19,9 @@ class Settings(BaseSettings):
     # Modo de depuração (debug) da API
     DEBUG: bool = False
     
+    # Chave API do Groq (LLM para o sistema de agentes CrewAI)
+    GROQ_API_KEY: str = ""
+    
     # Porta em que a API vai rodar
     API_PORT: int = 8000
     
@@ -26,8 +29,12 @@ class Settings(BaseSettings):
     POCKETBASE_URL: str = "http://pocketbase:8090"
     
     # Credenciais de Admin do PocketBase
-    POCKETBASE_ADMIN_EMAIL: str = "diego.dlas.ia@gmail.com"
-    POCKETBASE_ADMIN_PASSWORD: str = "Teste@123456!"
+    POCKETBASE_ADMIN_EMAIL: str
+    POCKETBASE_ADMIN_PASSWORD: str
+    
+    # Gateway de Pagamentos Asaas
+    ASAAS_API_KEY: str = ""
+    ASAAS_WEBHOOK_TOKEN: str
     
     # Origens permitidas para CORS (separadas por vírgula no .env)
     CORS_ORIGINS: list[str] = ["http://localhost:5173", "http://localhost:3000"]

@@ -1,15 +1,18 @@
 import os
 import csv
 import sys
+import argparse
 from pathlib import Path
-
-# Removido: import base64 (Não precisamos mais disso para a imagem!)
 
 # Adiciona o diretório raiz do backend ao PYTHONPATH
 backend_path = Path(__file__).parent.parent / "backend"
 sys.path.insert(0, str(backend_path.resolve()))
 
-# Importa a função do backend
+# Carrega o .env do backend ANTES de qualquer import que use settings
+from dotenv import load_dotenv
+env_path = backend_path / ".env"
+load_dotenv(env_path)
+
 from app.services.forense import analyze_image
 
 # Configurações
@@ -22,6 +25,7 @@ CLASS_TO_LABEL = {
     "Provável real": 0,
     "Incerto": 0   # Conservador: tratamos Incerto como negativo 
 }
+
 
 def load_ground_truth():
     data = []
@@ -44,20 +48,43 @@ def load_ground_truth():
     print(f"Carregadas {len(data)} imagens de teste.")
     return data
 
+
 def analyze_local_image(image_path: Path):
     """Simula o que o endpoint faz: recebe os bytes do arquivo e analisa."""
     with open(image_path, "rb") as f:
         img_bytes = f.read()
     
-    # --- MÁGICA AQUI: O motor forense calibrado aceita os bytes crus diretamente ---
     result = analyze_image(img_bytes)
-    
     return result
 
+
+def run_crew_analysis(forensic_result: dict, image_bytes: bytes = None) -> dict:
+    """Passa os resultados forenses + imagem pelos agentes especialistas e Supervisor."""
+    from crew.forensic_crew import run_forensic_crew
+    
+    verdict, agent_reports = run_forensic_crew(forensic_result, image_bytes)
+    return {
+        "supervisor_decision": verdict.decision,
+        "supervisor_confidence": verdict.confidence,
+        "supervisor_explanation": verdict.explanation,
+        "agent_reports": agent_reports,
+    }
+
+
 def main():
+    parser = argparse.ArgumentParser(description="Avaliação do detector forense de IA")
+    parser.add_argument(
+        "--crew", 
+        action="store_true", 
+        help="Ativa o Supervisor CrewAI para análise complementar"
+    )
+    args = parser.parse_args()
+    
     from app.services.ml_service import init_ml_model
-    # Inicializa o modelo (já carregando os novos pesos do Swin Transformer se existirem)
     init_ml_model()
+    
+    if args.crew:
+        print("\n🤖 MODO CREWAI ATIVADO — Supervisor analisará cada imagem\n")
     
     test_cases = load_ground_truth()
     if not test_cases:
@@ -85,7 +112,6 @@ def main():
             elif pred_binary == 0 and true_bin == 1:
                 fn += 1
             
-            # --- ATUALIZADO: Extraindo as novas métricas físicas e ML ---
             row = {
                 "filename": case["path"].relative_to(TEST_IMAGES_DIR),
                 "true_label": case["true_label"],
@@ -93,17 +119,35 @@ def main():
                 "fake_score": api_result.get("fake_score", 0),
                 "ml_score": api_result.get("ml_score", 0),
                 "ela_score": api_result.get("ela_score", 0),
-                "prnu_var": api_result.get("prnu_var", 0), # A chave da calibração
-                "cfa_grad": api_result.get("cfa_grad", 0)  # Verificador de bordas do sensor
+                "prnu_var": api_result.get("prnu_var", 0),
+                "cfa_grad": api_result.get("cfa_grad", 0),
             }
+            
+            # Modo CrewAI: adiciona colunas do Supervisor + Agentes
+            if args.crew:
+                # Lê os bytes da imagem para os agentes especialistas
+                with open(case["path"], "rb") as img_file:
+                    img_bytes_for_crew = img_file.read()
+                crew_result = run_crew_analysis(api_result, img_bytes_for_crew)
+                row["supervisor_decision"] = crew_result["supervisor_decision"]
+                row["supervisor_confidence"] = crew_result["supervisor_confidence"]
+                row["supervisor_explanation"] = crew_result["supervisor_explanation"]
+                print(f"  → Supervisor: {crew_result['supervisor_decision']} "
+                      f"({crew_result['supervisor_confidence']}% confiança)")
+                
             results.append(row)
             
         except Exception as e:
             print(f"Erro na imagem {case['path'].name}: {e}")
             continue
 
+    # Salva resultados detalhados
+    output_file = OUTPUT_CSV
+    if args.crew:
+        output_file = Path(__file__).parent / "evaluation_results_crew.csv"
+        
     if results:
-        with open(OUTPUT_CSV, "w", encoding="utf-8", newline="") as f:
+        with open(output_file, "w", encoding="utf-8", newline="") as f:
             writer = csv.DictWriter(f, fieldnames=results[0].keys())
             writer.writeheader()
             writer.writerows(results)
@@ -119,7 +163,8 @@ def main():
     f1 = 2 * precision * recall / (precision + recall) if (precision + recall) > 0 else 0
 
     print("\n" + "="*60)
-    print("RESULTADOS DA AVALIAÇÃO")
+    mode_label = "CREWAI + FORENSE" if args.crew else "FORENSE (LEGADO)"
+    print(f"RESULTADOS DA AVALIAÇÃO [{mode_label}]")
     print(f"Total imagens válidas: {total}")
     print(f"Matriz de confusão:")
     print(f"          Pred IA    Pred Não-IA")
@@ -131,7 +176,7 @@ def main():
     print(f"Recall:    {recall:.3f}  (De todas as IAs reais do dataset, quantas eu capturei?)")
     print(f"F1-score:  {f1:.3f}")
     print("="*60)
-    print(f"Resultados detalhados salvos em: {OUTPUT_CSV.name}")
+    print(f"Resultados detalhados salvos em: {output_file.name}")
 
 if __name__ == "__main__":
     main()

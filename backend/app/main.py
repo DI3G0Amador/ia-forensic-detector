@@ -10,6 +10,7 @@ from .core.config import settings
 # Certifique-se de que os arquivos em app/routers/ possuem a variável 'router = APIRouter()'
 from .routers.analysis import router as analysis_router, limiter
 from .routers.report import router as report_router
+from .routers.payments import router as payments_router
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -44,6 +45,7 @@ app.add_middleware(
 # Inclusão das rotas adicionais da API
 app.include_router(analysis_router, prefix="/analysis", tags=["Análise"])
 app.include_router(report_router, prefix="/report", tags=["Relatórios"])
+app.include_router(payments_router, prefix="/payments", tags=["Pagamentos"])
 
 # Endpoint raiz de boas-vindas e verificação de status (Health Check)
 @app.get("/", tags=["Sistema"])

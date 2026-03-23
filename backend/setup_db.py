@@ -1,8 +1,16 @@
 import requests
+import os
+from dotenv import load_dotenv
 
-PB_URL = "http://pocketbase:8090"
-ADMIN_EMAIL = "diego.dlas.ia@gmail.com" 
-ADMIN_PASS = "Teste@123456!" 
+# Tenta carregar do .env caso esteja rodando localmente
+load_dotenv()
+
+PB_URL = os.getenv("POCKETBASE_URL", "http://127.0.0.1:8090")
+ADMIN_EMAIL = os.getenv("POCKETBASE_ADMIN_EMAIL")
+ADMIN_PASS = os.getenv("POCKETBASE_ADMIN_PASSWORD")
+
+if not ADMIN_EMAIL or not ADMIN_PASS:
+    raise ValueError("⚠️  POCKETBASE_ADMIN_EMAIL e POCKETBASE_ADMIN_PASSWORD precisam estar no seu .env!")
 
 def setup():
     print("1. Autenticando...")
@@ -72,7 +80,57 @@ def setup():
         "viewRule": "@request.auth.id = user"
     }
 
-    for coll in [credits_data, analyses_data]:
+    # --- COLLECTION SUBSCRIPTIONS ---
+    print("5. Criando 'subscriptions'...")
+    subscriptions_data = {
+        "name": "subscriptions",
+        "type": "base",
+        "fields": [
+            {
+                "name": "user", "type": "relation", "required": True, "onDelete": "cascade",
+                "collectionId": users_id, "maxSelect": 1
+            },
+            {
+                "name": "plan_type", "type": "select", "required": True,
+                "values": ["free", "basic", "advanced", "pro"]
+            },
+            { "name": "expires_at", "type": "date" },
+            { "name": "credits_remaining", "type": "number", "min": 0 },
+            { "name": "reports_remaining", "type": "number", "min": 0 },
+            { "name": "instagram_analyses_remaining", "type": "number", "min": 0 },
+            { "name": "video_analyses_remaining", "type": "number", "min": 0 }
+        ],
+        "listRule": "@request.auth.id = user",
+        "viewRule": "@request.auth.id = user"
+    }
+
+    # --- COLLECTION PURCHASES ---
+    print("6. Criando 'purchases'...")
+    purchases_data = {
+        "name": "purchases",
+        "type": "base",
+        "fields": [
+            {
+                "name": "user", "type": "relation", "required": True, "onDelete": "cascade",
+                "collectionId": users_id, "maxSelect": 1
+            },
+            {
+                "name": "type", "type": "select", "required": True,
+                "values": ["credit_pack", "premium_report"]
+            },
+            { "name": "amount", "type": "number", "min": 0 },
+            {
+                "name": "status", "type": "select", "required": True,
+                "values": ["pending", "paid", "failed"]
+            },
+            { "name": "asaas_payment_id", "type": "text" },
+            { "name": "target_id", "type": "text" }
+        ],
+        "listRule": "@request.auth.id = user",
+        "viewRule": "@request.auth.id = user"
+    }
+
+    for coll in [credits_data, analyses_data, subscriptions_data, purchases_data]:
         res = requests.post(f"{PB_URL}/api/collections", headers=headers, json=coll)
         if res.ok:
             print(f" ✅ Collection '{coll['name']}' criada!")

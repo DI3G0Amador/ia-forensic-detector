@@ -16,11 +16,26 @@ export interface AnalysisResponse {
   // Visuais
   ela_heatmap_full: string | null // Data URI base64 pronto para tag <img>
 
+  // CrewAI / Sistema Multi-Agentes
+  supervisor_explanation?: string | null
+  supervisor_confidence?: number | null
+  supervisor_justification?: string | null
+  agent_reports?: Array<{
+    agent_name: string
+    score: number
+    confidence: number
+    explanation: string
+    evidence?: string | null
+    raw_metrics: Record<string, unknown>
+  }> | null
+  analysis_id?: string | null
+
   // Freemium
   upsell_message: string
   credits_remaining: number
   credit_used: boolean
   credit_message: string
+  plan?: 'free' | 'basic' | 'advanced' | 'pro' | null
 }
 
 /** * Request body para o endpoint de análise

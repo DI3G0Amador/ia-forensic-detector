@@ -60,78 +60,77 @@ async def authenticate_user(client: AsyncClient, authorization: str) -> str:
         raise HTTPException(status_code=500, detail="Erro interno na comunicação de autenticação")
 
 
-async def get_or_create_credits(client: AsyncClient, user_id: str, authorization: str) -> tuple[str, int]:
-    """Consulta os créditos do usuário. Se não existir, cria um com 5 créditos."""
+async def get_or_create_subscription(client: AsyncClient, user_id: str, authorization: str) -> tuple[str, str, int]:
+    """
+    Busca a assinatura (subscription) do usuário.
+    Se não existir, cria uma no plano 'free' com 3 créditos.
+    Retorna (subscription_id, plan_type, credits_remaining).
+    """
     try:
-        credits_response = await client.get(
-            f"{POCKETBASE_URL}/api/collections/credits/records",
+        sub_response = await client.get(
+            f"{POCKETBASE_URL}/api/collections/subscriptions/records",
             params={"filter": f'user="{user_id}"'},
             headers={"Authorization": authorization}
         )
-        credits_response.raise_for_status()
-        credits_data = credits_response.json()
-        items = credits_data.get("items", [])
+        sub_response.raise_for_status()
+        sub_data = sub_response.json()
+        items = sub_data.get("items", [])
 
         agora = datetime.now(timezone.utc)
 
         if not items:
             admin_token = await _get_admin_token(client)
+            # Cria assinatura inicial plano FREE
             create_response = await client.post(
-                f"{POCKETBASE_URL}/api/collections/credits/records",
+                f"{POCKETBASE_URL}/api/collections/subscriptions/records",
                 json={
                     "user": user_id,
-                    "credits_remaining": 5, # CORRIGIDO AQUI
-                    "last_reset": agora.strftime("%Y-%m-%d %H:%M:%S.000Z")
+                    "plan_type": "free",
+                    "credits_remaining": 3,
+                    "reports_remaining": 0,
+                    "instagram_analyses_remaining": 0,
+                    "video_analyses_remaining": 0,
+                    "expires_at": (agora + timedelta(days=365)).strftime("%Y-%m-%d %H:%M:%S.000Z")
                 },
                 headers={"Authorization": admin_token, "Content-Type": "application/json"}
             )
             create_response.raise_for_status()
-            credit_record = create_response.json()
-            return credit_record["id"], 5
+            sub_record = create_response.json()
+            return sub_record["id"], "free", 3
 
-        if len(items) > 1:
-            raise HTTPException(status_code=500, detail="Múltiplos registros de créditos encontrados")
+        sub_record = items[0]
+        sub_id = sub_record["id"]
+        plan_type = sub_record.get("plan_type", "free")
+        credits_remaining = sub_record.get("credits_remaining", 0)
 
-        credit_record = items[0]
-        credit_id = credit_record["id"]
-        credits_remaining = credit_record.get("credits_remaining", 0) # CORRIGIDO AQUI
+        # Lógica de Reset Diário para plano FREE (ou outros planos se desejado)
+        # No plano FREE, resetamos para 3 créditos todo dia.
+        # Pegamos a data da última atualização para saber se mudou o dia.
+        updated_str = sub_record.get("updated", "")
+        last_update = datetime.fromisoformat(updated_str.replace('Z', '+00:00'))
+        
+        if (agora - last_update).total_seconds() > 86400:
+            if plan_type == "free":
+                admin_token = await _get_admin_token(client)
+                await client.patch(
+                    f"{POCKETBASE_URL}/api/collections/subscriptions/records/{sub_id}",
+                    json={"credits_remaining": 3},
+                    headers={"Authorization": admin_token}
+                )
+                credits_remaining = 3
 
-        last_reset_str = credit_record.get("last_reset", "")
-        try:
-            if last_reset_str:
-                last_reset = datetime.fromisoformat(last_reset_str.replace('Z', '+00:00'))
-            else:
-                last_reset = agora - timedelta(days=2)
-        except ValueError:
-            last_reset = agora - timedelta(days=2)
+        return sub_id, plan_type, credits_remaining
 
-        if (agora - last_reset).total_seconds() > 86400:
-            admin_token = await _get_admin_token(client)
-            reset_response = await client.patch(
-                f"{POCKETBASE_URL}/api/collections/credits/records/{credit_id}",
-                json={
-                    "credits_remaining": 5, # CORRIGIDO AQUI
-                    "last_reset": agora.strftime("%Y-%m-%d %H:%M:%S.000Z")
-                },
-                headers={"Authorization": admin_token, "Content-Type": "application/json"}
-            )
-            reset_response.raise_for_status()
-            credits_remaining = 5
-
-        return credit_id, credits_remaining
-
-    except HTTPException:
-        raise
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Erro ao consultar ou atualizar créditos: {str(e)}")
+        logger.error(f"Erro ao gerenciar assinatura: {e}")
+        raise HTTPException(status_code=500, detail="Erro ao sincronizar plano do usuário")
 
-
-async def deduct_credit(client: AsyncClient, credit_id: str, credits_remaining: int, authorization: str) -> None:
-    """Desconta 1 crédito do registro do usuário no PocketBase (Requer Admin)."""
+async def deduct_credit(client: AsyncClient, sub_id: str, credits_remaining: int, authorization: str) -> None:
+    """Consome 1 crédito da assinatura do usuário."""
     admin_token = await _get_admin_token(client)
     await client.patch(
-        f"{POCKETBASE_URL}/api/collections/credits/records/{credit_id}",
-        json={"credits_remaining": credits_remaining}, # CORRIGIDO AQUI
+        f"{POCKETBASE_URL}/api/collections/subscriptions/records/{sub_id}",
+        json={"credits_remaining": credits_remaining},
         headers={"Authorization": admin_token, "Content-Type": "application/json"}
     )
 
@@ -142,7 +141,7 @@ async def save_analysis_log(
     """Salva o log da análise na coleção analyses do PocketBase (Requer Admin)."""
     try:
         admin_token = await _get_admin_token(client)
-        await client.post(
+        response = await client.post(
             f"{POCKETBASE_URL}/api/collections/analyses/records",
             json={
                 "user": user_id,
@@ -152,5 +151,8 @@ async def save_analysis_log(
             },
             headers={"Authorization": admin_token, "Content-Type": "application/json"}
         )
+        response.raise_for_status()
+        return response.json().get("id")
     except Exception as e:
         logger.warning(f"Falha ao salvar log de análise no PocketBase: {e}")
+        return None

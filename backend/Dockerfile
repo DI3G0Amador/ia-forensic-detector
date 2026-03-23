@@ -29,5 +29,5 @@ COPY . .
 # Expõe a porta do FastAPI
 EXPOSE 8000
 
-# O comando padrão será sobrescrito pelo docker-compose.yml em desenvolvimento
+# O comando padrão deve ser limpo para Produção
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]

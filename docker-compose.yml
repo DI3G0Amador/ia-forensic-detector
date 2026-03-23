@@ -31,7 +31,6 @@ services:
     volumes:
       - ./backend:/app
       - ./.env:/app/.env:ro
-      - ./meu_modelo_forense_v1:/app/meu_modelo_forense_v1:ro
     environment:
       - PYTHONUNBUFFERED=1
       - POCKETBASE_URL=http://pocketbase:8090

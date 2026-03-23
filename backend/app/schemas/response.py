@@ -23,3 +23,13 @@ class AnalysisResponse(BaseModel):
     credits_remaining: int = Field(..., description="Saldo de créditos restantes do usuário")
     credit_used: bool = Field(..., description="Flag booleana indicando se um crédito foi descontado nesta transação")
     credit_message: str = Field(..., description="Mensagem de status sobre o consumo de crédito")
+    plan: Optional[str] = Field(None, description="Plano atual do usuário (free, basic, advanced, pro)")
+    
+    # Sistema Multi-Agentes (CrewAI Supervisor)
+    supervisor_explanation: Optional[str] = Field(None, description="Explicação em linguagem natural do Supervisor IA")
+    supervisor_confidence: Optional[int] = Field(None, description="Nível de confiança do Supervisor (0-100)")
+    supervisor_justification: Optional[str] = Field(None, description="Resumo técnico dos fatores decisivos")
+    agent_reports: Optional[list] = Field(None, description="Relatórios individuais dos agentes especialistas")
+    
+    # Identificador para download (Sprint 5)
+    analysis_id: Optional[str] = Field(None, description="ID interno da análise para geração do laudo PDF")
