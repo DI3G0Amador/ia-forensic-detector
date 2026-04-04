@@ -2,9 +2,13 @@ import os
 import torch
 import evaluate
 import numpy as np
-from PIL import Image  # Adicionado para o redimensionamento de segurança
-from datasets import load_dataset
-from torchvision.transforms import RandomHorizontalFlip, ColorJitter, RandomRotation
+from PIL import Image, ImageFile  # Adicionado ImageFile para lidar com truncamento
+from datasets import load_dataset, concatenate_datasets, Features, ClassLabel, Image as ImageFeature
+
+# Permite que o treinamento continue mesmo se encontrar imagens corrompidas/truncadas
+ImageFile.LOAD_TRUNCATED_IMAGES = True
+
+from torchvision.transforms import RandomHorizontalFlip, RandomCrop, CenterCrop
 from transformers import (
     AutoImageProcessor, 
     AutoModelForImageClassification, 
@@ -17,63 +21,125 @@ from transformers import (
 # 1. Configurações Básicas
 MODEL_NAME = "umm-maybe/AI-image-detector"
 OUTPUT_DIR = "./meu_modelo_forense_v1"
-DATASET_DIR = "./dataset_treino"
+DATASET_LOCAL_DIR = "./backend/dataset_treino" # Caminho corrigido para sua pasta
 
 device = "cuda" if torch.cuda.is_available() else "cpu"
-print(f"Iniciando treinamento da Fase 4 usando: {device.upper()}")
+print(f"Iniciando treinamento híbrido usando: {device.upper()}")
 
 # 2. Carrega o Processador
-print(f"Carregando {MODEL_NAME}...")
 processor = AutoImageProcessor.from_pretrained(MODEL_NAME)
 
-# 3. Prepara o Dataset
-print("Construindo e lendo o Dataset de Treinamento...")
+# 3. Prepara o Dataset Híbrido (HF + Local)
+print("--- PREPARANDO BASES DE DADOS ---")
+datasets_to_merge = []
+
+# Definimos o esquema padrão para unificação (0=AI, 1=Real)
+common_features = Features({
+    'image': ImageFeature(),
+    'label': ClassLabel(names=['AI Generated', 'Real Image'])
+})
+
+# Fluxo A: Hugging Face Hub
+print("1/2: Carregando Parveshiiii/AI-vs-Real da Nuvem...")
 try:
-    dataset = load_dataset("imagefolder", data_dir=DATASET_DIR)
+    hf_ds = load_dataset("Parveshiiii/AI-vs-Real", verification_mode="no_checks")["train"]
+    hf_ds = hf_ds.rename_column("binary_label", "label")
+    # Forçamos o esquema do HF para o padrão
+    hf_ds = hf_ds.cast(common_features)
+    datasets_to_merge.append(hf_ds)
 except Exception as e:
-    print(f"\n[ERRO CRÍTICO] Falha ao carregar a pasta {DATASET_DIR}.\n{e}")
+    print(f"Aviso: Falha ao carregar dataset do HF. {e}")
+
+# Fluxo B: Dataset Local
+if os.path.exists(DATASET_LOCAL_DIR):
+    print(f"2/2: Carregando imagens locais de: {DATASET_LOCAL_DIR}...")
+    try:
+        local_raw = load_dataset("imagefolder", data_dir=DATASET_LOCAL_DIR)
+        
+        if len(local_raw.keys()) > 1:
+            local_ds = concatenate_datasets([local_raw[k] for k in local_raw.keys()])
+        else:
+            local_ds = local_raw["train"]
+            
+        # Forçamos o esquema Local para o mesmo padrão do HF
+        print("  -> Equalizando metadados (Features) entre Nuvem e Local...")
+        local_ds = local_ds.cast(common_features)
+        datasets_to_merge.append(local_ds)
+    except Exception as e:
+        print(f"Aviso: Falha ao carregar dataset local. {e}")
+else:
+    print(f"Nota: Pasta local '{DATASET_LOCAL_DIR}' não encontrada. Usando apenas a nuvem.")
+
+# Fusão final e Split
+if not datasets_to_merge:
+    print("[ERRO FATAL] Nenhum dataset encontrado para treinar.")
     exit(1)
 
-labels = dataset["train"].features["label"].names
+# Remove duplicatas se houver
+unique_datasets = []
+seen_ids = set()
+for d in datasets_to_merge:
+    if id(d) not in seen_ids:
+        unique_datasets.append(d)
+        seen_ids.add(id(d))
+
+full_dataset = concatenate_datasets(unique_datasets)
+print(f"Fusão concluída! Total de imagens: {len(full_dataset)}")
+
+dataset_split = full_dataset.train_test_split(test_size=0.2, seed=42)
+dataset = {"train": dataset_split["train"], "test": dataset_split["test"]}
+
+# Mapeamento fixo para compatibilidade
+labels = ["AI Generated", "Real Image"] 
 id2label = {str(i): label for i, label in enumerate(labels)}
 label2id = {label: str(i) for i, label in enumerate(labels)}
-print(f"Classes detectadas: {labels}")
 
-# --- MELHORIA 1: DATA AUGMENTATION ---
-augmentations = torch.nn.Sequential(
-    RandomHorizontalFlip(p=0.5),
-    RandomRotation(degrees=10),
-    ColorJitter(brightness=0.1, contrast=0.1)
+print(f"Pronto! Treino={len(dataset['train'])} | Teste={len(dataset['test'])}")
+print(f"Convenção: 0=IA, 1=Real")
+
+# --- MELHORIA 1: DATA AUGMENTATION MÍNIMA ---
+train_transforms_seq = torch.nn.Sequential(
+    RandomHorizontalFlip(p=0.5)
 )
 
 def train_transforms(examples):
-    """Aplica Data Augmentation nas imagens de TREINO para evitar Overfitting."""
+    """Aplica Data Augmentation nas imagens de TREINO para evitar Overfitting. (Regra: Mínima)"""
     augmented_images = []
     
     for img in examples["image"]:
-        img_rgb = img.convert("RGB")
+        try:
+            img_rgb = img.convert("RGB")
+            
+            # O PULO DO GATO: Remoção do Lanczos (thumbnail) que destrói alta frequência.
+            # Crop direto preserva ruídos microscópicos e texturas anômalas da IA
+            crop = RandomCrop(512) if min(img_rgb.size) >= 512 else CenterCrop(512)
+            img_cropped = crop(img_rgb)
+            
+            # Aug mínima
+            img_aug = train_transforms_seq(img_cropped)
+            augmented_images.append(img_aug)
+        except Exception as e:
+            # Fallback para imagens corrompidas: Imagem preta 512x512
+            # Isso evita que o treinamento pare por cause de arquivos 'sujos' no meio do lote
+            augmented_images.append(Image.new('RGB', (512, 512), (0, 0, 0)))
         
-        # O PULO DO GATO: Reduz a imagem para no máximo 512x512 ANTES de aplicar efeitos pesados.
-        # Evita o estouro de memória RAM com imagens em 4K/8K.
-        img_rgb.thumbnail((512, 512), Image.Resampling.LANCZOS)
-        
-        # Agora aplicamos o ColorJitter e Rotação em uma imagem leve
-        img_augmented = augmentations(img_rgb)
-        augmented_images.append(img_augmented)
-        
-    # Passa pelo processador rigoroso do ViT (Resize final, Normalize)
+    # Passa pelo processador rigoroso do ViT
     examples["pixel_values"] = processor(images=augmented_images, return_tensors="pt")["pixel_values"]
     del examples["image"]
     return examples
 
 def eval_transforms(examples):
-    """Apenas processa as imagens de VALIDAÇÃO (NÃO aplicar augmentation aqui!)."""
+    """Apenas processa as imagens de VALIDAÇÃO (Sem Data Augmentation)."""
     images_rgb = []
     for img in examples["image"]:
-        img_rgb = img.convert("RGB")
-        # Aplica a mesma redução de segurança para a validação
-        img_rgb.thumbnail((512, 512), Image.Resampling.LANCZOS)
-        images_rgb.append(img_rgb)
+        try:
+            img_rgb = img.convert("RGB")
+            # CenterCrop fixo para consistência na validação (512x512)
+            img_cropped = CenterCrop(512)(img_rgb)
+            images_rgb.append(img_cropped)
+        except Exception:
+            # Fallback preventivo
+            images_rgb.append(Image.new('RGB', (512, 512), (0, 0, 0)))
         
     examples["pixel_values"] = processor(images=images_rgb, return_tensors="pt")["pixel_values"]
     del examples["image"]
@@ -92,16 +158,11 @@ model = AutoModelForImageClassification.from_pretrained(
     ignore_mismatched_sizes=True
 ).to(device)
 
-# --- MELHORIA 4: CONGELAMENTO PARCIAL (SWIN TRANSFORMER FREEZE) ---
-for param in model.swin.embeddings.parameters():
-    param.requires_grad = False
-
-# Congela os 2 primeiros estágios para preservar a visão espacial do modelo original.
-for stage in model.swin.encoder.layers[:2]:
-    for param in stage.parameters():
-        param.requires_grad = False
-        
-print("Camadas iniciais do Swin Transformer congeladas para evitar esquecimento catastrófico.")
+# --- MELHORIA 4: FINE-TUNING COMPLETO ---
+# As camadas iniciais do Swin Transformer foram DESCONGELADAS.
+# Isso garante que o modelo consiga reaprender a extrair texturas de baixo nível,
+# ruídos de difusão microscópicos e as impressões digitais da IA invisíveis a olho nu.
+print("Modo de Treinamento: FULL FINE-TUNING (Rede completamente aberta para aprender anomalias).")
 
 # 6. Métrica de Avaliação (Acurácia)
 accuracy = evaluate.load("accuracy")
@@ -117,16 +178,19 @@ training_args = TrainingArguments(
     eval_strategy="epoch", 
     save_strategy="epoch",
     learning_rate=3e-5,          
-    per_device_train_batch_size=8, 
-    per_device_eval_batch_size=8,
+    per_device_train_batch_size=4,   # Reduzido de 8 para evitar OOM na 3060 (6GB)
+    per_device_eval_batch_size=4,    
+    gradient_accumulation_steps=2,   # Mantém o Batch Size EFETIVO em 8
     num_train_epochs=5,          
     weight_decay=0.01,
     load_best_model_at_end=True,
     metric_for_best_model="accuracy",
     report_to="none",
     
-    # --- MELHORIA 2: OTIMIZAÇÃO DE HARDWARE ---
-    fp16=True if torch.cuda.is_available() else False, 
+    # --- OTIMIZAÇÃO DE HARDWARE RTX 3000 ---
+    fp16=True,                       # Exclusivo para GPUs NVIDIA modernas
+    gradient_checkpointing=True,     # [CRITICAL] Economiza MUITA VRAM (recalcula activations)
+    optim="adamw_torch_fused",       # Otimizador fundido (mais rápido na 3060)
     
     # GARANTIA: 0 trabalhadores para não duplicar o uso de RAM no Windows
     dataloader_num_workers=0, 

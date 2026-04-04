@@ -3,7 +3,7 @@
 export interface AnalysisResponse {
   ia_probability_percent: number
   classification_text: string
-  classification: 'Provável IA' | 'Provável real' | 'Incerto'
+  classification: string
 
   // Métricas forenses físicas e neurais (ATUALIZADAS)
   received_size: string
@@ -12,6 +12,10 @@ export interface AnalysisResponse {
   cfa_grad: number      // Novo: Interpolação de cor (Bayer)
   ml_score: number      // Novo: Confiança bruta do modelo ViT/Swin
   fake_score: number    // Score matemático final da fusão híbrida (0-1)
+  cmfd_features?: number // Novo: Quantidade de áreas de clonagem detectadas
+  anatomy_score?: number // Novo: Score de aberração biométrica (0-1)
+  absolute_trigger?: string | null // Gatilho que travou a decisão (T1)
+  disqualified_tests?: string[] | null // Testes anulados por serem outliers
 
   // Visuais
   ela_heatmap_full: string | null // Data URI base64 pronto para tag <img>
@@ -33,6 +37,7 @@ export interface AnalysisResponse {
   // Freemium
   upsell_message: string
   credits_remaining: number
+  reports_remaining: number
   credit_used: boolean
   credit_message: string
   plan?: 'free' | 'basic' | 'advanced' | 'pro' | null

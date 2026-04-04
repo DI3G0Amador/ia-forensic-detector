@@ -1,60 +1,83 @@
-"""
-base_agent.py — Factory centralizada para o LLM usado por todos os agentes.
+"""Factory centralizada para LLM dos agentes.
 
-Decisão: Usamos Groq (Llama 3.3 70B) como LLM principal.
-O Groq oferece inferência extremamente rápida (~300 tokens/s) e gratuita (com rate limit).
-Centralizar aqui permite trocar o provider (OpenAI, Anthropic, Ollama) 
-em um único ponto no futuro.
+Arquitetura dual:
+1) Primario: Cerebras
+2) Fallback: Groq
 """
+
 import os
 import logging
-from langchain_groq import ChatGroq
 from app.core.config import settings
 
 logger = logging.getLogger(__name__)
 
 # CrewAI exige OPENAI_API_KEY por padrão, mesmo que não usemos OpenAI.
-# Setamos um dummy para evitar o erro de inicialização do framework.
 if not os.environ.get("OPENAI_API_KEY"):
     os.environ["OPENAI_API_KEY"] = "sk-dummy-not-used"
 
-# Garante que a GROQ_API_KEY esteja disponível como env var para o langchain-groq
+# Garante que as API keys estejam disponíveis como env vars
 if settings.GROQ_API_KEY and not os.environ.get("GROQ_API_KEY"):
     os.environ["GROQ_API_KEY"] = settings.GROQ_API_KEY
 
+if settings.CEREBRAS_API_KEY and not os.environ.get("CEREBRAS_API_KEY"):
+    os.environ["CEREBRAS_API_KEY"] = settings.CEREBRAS_API_KEY
+
 
 def create_groq_llm(
-    model: str = "llama-3.3-70b-versatile",
+    model: str = "",
     temperature: float = 0.1,
     max_tokens: int = 1024,
-) -> ChatGroq:
+):
     """
-    Cria uma instância do ChatGroq configurada para análise forense.
-    
-    Args:
-        model: Modelo do Groq a ser usado. Default: Llama 3.3 70B.
-        temperature: Baixa para respostas mais determinísticas e analíticas.
-        max_tokens: Limite de tokens da resposta.
-        
+    Cria o LLM com sistema dual: Cerebras (primário) → Groq (fallback).
+
+    Se CEREBRAS_API_KEY estiver configurada, usa Cerebras.
+    Caso contrário, ou se Cerebras falhar, usa Groq.
+
     Returns:
-        Instância do ChatGroq pronta para uso.
-        
-    Raises:
-        ValueError: Se a GROQ_API_KEY não estiver configurada.
+        Instância do ChatCerebras ou ChatGroq pronta para uso.
     """
-    api_key = settings.GROQ_API_KEY or os.environ.get("GROQ_API_KEY", "")
-    
-    if not api_key:
-        raise ValueError(
-            "GROQ_API_KEY não configurada. "
-            "Obtenha sua key em https://console.groq.com e adicione ao .env"
+    cerebras_key = settings.CEREBRAS_API_KEY or os.environ.get("CEREBRAS_API_KEY", "")
+    groq_key = settings.GROQ_API_KEY or os.environ.get("GROQ_API_KEY", "")
+
+    cerebras_model = settings.CEREBRAS_MODEL or "llama-3.1-8b"
+    groq_model = model or settings.GROQ_MODEL or "llama-3.3-70b-versatile"
+
+    # Tenta Cerebras primeiro
+    if cerebras_key:
+        try:
+            from langchain_cerebras import ChatCerebras
+
+            logger.info(
+                f"Inicializando LLM Cerebras (primário): {cerebras_model} (temp={temperature})"
+            )
+            return ChatCerebras(
+                api_key=cerebras_key,
+                model=cerebras_model,
+                temperature=temperature,
+                max_tokens=max_tokens,
+            )
+        except Exception as e:
+            logger.warning(
+                f"Cerebras falhou na inicialização: {e}. Caindo para Groq..."
+            )
+
+    # Fallback: Groq
+    if groq_key:
+        from langchain_groq import ChatGroq
+
+        logger.info(
+            f"Inicializando LLM Groq (fallback): {groq_model} (temp={temperature})"
         )
-    
-    logger.info(f"Inicializando LLM Groq: {model} (temp={temperature})")
-    
-    return ChatGroq(
-        api_key=api_key,
-        model=model,
-        temperature=temperature,
-        max_tokens=max_tokens,
+        return ChatGroq(
+            api_key=groq_key,
+            model=groq_model,
+            temperature=temperature,
+            max_tokens=max_tokens,
+        )
+
+    raise ValueError(
+        "Nenhuma API Key de LLM configurada. "
+        "Defina CEREBRAS_API_KEY ou GROQ_API_KEY no .env. "
+        "Cerebras: https://cloud.cerebras.ai | Groq: https://console.groq.com"
     )

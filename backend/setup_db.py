@@ -10,14 +10,18 @@ ADMIN_EMAIL = os.getenv("POCKETBASE_ADMIN_EMAIL")
 ADMIN_PASS = os.getenv("POCKETBASE_ADMIN_PASSWORD")
 
 if not ADMIN_EMAIL or not ADMIN_PASS:
-    raise ValueError("⚠️  POCKETBASE_ADMIN_EMAIL e POCKETBASE_ADMIN_PASSWORD precisam estar no seu .env!")
+    raise ValueError(
+        "⚠️  POCKETBASE_ADMIN_EMAIL e POCKETBASE_ADMIN_PASSWORD precisam estar no seu .env!"
+    )
+
 
 def setup():
     print("1. Autenticando...")
-    auth_resp = requests.post(f"{PB_URL}/api/collections/_superusers/auth-with-password", json={
-        "identity": ADMIN_EMAIL, "password": ADMIN_PASS
-    })
-    
+    auth_resp = requests.post(
+        f"{PB_URL}/api/collections/_superusers/auth-with-password",
+        json={"identity": ADMIN_EMAIL, "password": ADMIN_PASS},
+    )
+
     if not auth_resp.ok:
         print(f"❌ Erro no login: {auth_resp.text}")
         return
@@ -41,15 +45,15 @@ def setup():
                 "required": True,
                 "onDelete": "cascade",
                 "collectionId": users_id,
-                "maxSelect": 1
+                "maxSelect": 1,
             },
-            { "name": "credits_remaining", "type": "number", "min": 0 },
-            { "name": "last_reset", "type": "date" }
+            {"name": "credits_remaining", "type": "number", "min": 0},
+            {"name": "last_reset", "type": "date"},
         ],
         "listRule": "@request.auth.id = user",
-        "viewRule": "@request.auth.id = user"
+        "viewRule": "@request.auth.id = user",
     }
-    
+
     # --- COLLECTION ANALYSES ---
     print("4. Criando 'analyses'...")
     analyses_data = {
@@ -61,23 +65,23 @@ def setup():
                 "type": "relation",
                 "onDelete": "cascade",
                 "collectionId": users_id,
-                "maxSelect": 1
+                "maxSelect": 1,
             },
-            { "name": "result_json", "type": "json" },
-            { "name": "fake_score", "type": "number" },
-            { "name": "classification", "type": "text" },
-            { "name": "ia_probability_percent", "type": "number" },
-            { "name": "ip", "type": "text" },
+            {"name": "result_json", "type": "json"},
+            {"name": "fake_score", "type": "number"},
+            {"name": "classification", "type": "text"},
+            {"name": "ia_probability_percent", "type": "number"},
+            {"name": "ip", "type": "text"},
             {
                 "name": "image",
                 "type": "file",
                 "maxSelect": 1,
                 "maxSize": 10485760,
-                "mimeTypes": ["image/jpeg", "image/png", "image/webp"]
-            }
+                "mimeTypes": ["image/jpeg", "image/png", "image/webp"],
+            },
         ],
         "listRule": "@request.auth.id = user",
-        "viewRule": "@request.auth.id = user"
+        "viewRule": "@request.auth.id = user",
     }
 
     # --- COLLECTION SUBSCRIPTIONS ---
@@ -87,21 +91,27 @@ def setup():
         "type": "base",
         "fields": [
             {
-                "name": "user", "type": "relation", "required": True, "onDelete": "cascade",
-                "collectionId": users_id, "maxSelect": 1
+                "name": "user",
+                "type": "relation",
+                "required": True,
+                "onDelete": "cascade",
+                "collectionId": users_id,
+                "maxSelect": 1,
             },
             {
-                "name": "plan_type", "type": "select", "required": True,
-                "values": ["free", "basic", "advanced", "pro"]
+                "name": "plan_type",
+                "type": "select",
+                "required": True,
+                "values": ["free", "basic", "advanced", "pro"],
             },
-            { "name": "expires_at", "type": "date" },
-            { "name": "credits_remaining", "type": "number", "min": 0 },
-            { "name": "reports_remaining", "type": "number", "min": 0 },
-            { "name": "instagram_analyses_remaining", "type": "number", "min": 0 },
-            { "name": "video_analyses_remaining", "type": "number", "min": 0 }
+            {"name": "expires_at", "type": "date"},
+            {"name": "credits_remaining", "type": "number", "min": 0},
+            {"name": "reports_remaining", "type": "number", "min": 0},
+            {"name": "instagram_analyses_remaining", "type": "number", "min": 0},
+            {"name": "video_analyses_remaining", "type": "number", "min": 0},
         ],
         "listRule": "@request.auth.id = user",
-        "viewRule": "@request.auth.id = user"
+        "viewRule": "@request.auth.id = user",
     }
 
     # --- COLLECTION PURCHASES ---
@@ -111,23 +121,31 @@ def setup():
         "type": "base",
         "fields": [
             {
-                "name": "user", "type": "relation", "required": True, "onDelete": "cascade",
-                "collectionId": users_id, "maxSelect": 1
+                "name": "user",
+                "type": "relation",
+                "required": True,
+                "onDelete": "cascade",
+                "collectionId": users_id,
+                "maxSelect": 1,
             },
             {
-                "name": "type", "type": "select", "required": True,
-                "values": ["credit_pack", "premium_report"]
+                "name": "type",
+                "type": "select",
+                "required": True,
+                "values": ["credit_pack", "premium_report", "subscription_plan"],
             },
-            { "name": "amount", "type": "number", "min": 0 },
+            {"name": "amount", "type": "number", "min": 0},
             {
-                "name": "status", "type": "select", "required": True,
-                "values": ["pending", "paid", "failed"]
+                "name": "status",
+                "type": "select",
+                "required": True,
+                "values": ["pending", "paid", "failed"],
             },
-            { "name": "asaas_payment_id", "type": "text" },
-            { "name": "target_id", "type": "text" }
+            {"name": "asaas_payment_id", "type": "text"},
+            {"name": "target_id", "type": "text"},
         ],
         "listRule": "@request.auth.id = user",
-        "viewRule": "@request.auth.id = user"
+        "viewRule": "@request.auth.id = user",
     }
 
     for coll in [credits_data, analyses_data, subscriptions_data, purchases_data]:
@@ -136,6 +154,7 @@ def setup():
             print(f" ✅ Collection '{coll['name']}' criada!")
         else:
             print(f" ⚠️ Erro na '{coll['name']}': {res.text}")
+
 
 if __name__ == "__main__":
     setup()

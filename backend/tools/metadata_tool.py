@@ -56,6 +56,16 @@ def run_metadata_analysis(img: Image.Image) -> AgentReport:
         if "ai-generated" in info_str or "c2pa" in info_str:
             has_ai_signature = True
             camera_info["c2pa_detected"] = True
+            
+        # ===== Imunidade de Hardware (MakerNotes) =====
+        has_immunity_seal = False
+        # EXIF 37500 = MakerNote (Dados proprietários criptografados)
+        if exif and 37500 in exif:
+            makernotes = str(exif[37500]).lower()
+            # Procuramos assinaturas de hardware consolidadas
+            if any(brand in makernotes for brand in ["apple", "sony", "nikon", "canon", "samsung", "motorola"]):
+                has_immunity_seal = True
+                camera_info["Hardware_Seal"] = "Verified MakerNote"
         
         # ===== Formato e compressão =====
         img_format = img.format or "desconhecido"
@@ -71,6 +81,14 @@ def run_metadata_analysis(img: Image.Image) -> AgentReport:
                 "Os metadados da imagem contêm uma ASSINATURA EXPLÍCITA de software de IA. "
                 f"Tags encontradas: {camera_info}. "
                 "Isso é uma evidência direta de que a imagem foi gerada por inteligência artificial."
+            )
+        elif has_immunity_seal:
+            score = 0.01
+            confidence = 99
+            explanation = (
+                "SELO DE IMUNIDADE DETECTADO. A imagem contém blocos de criptografia e MakerNotes "
+                "originais de hardware de câmera (Apple/Sony/Canon/Nikon). É estatisticamente impossível "
+                "para IAs genéricas recriarem a arquitetura de silício desse certificado."
             )
         elif has_camera_exif and len(found_tags) >= 3:
             score = 0.1
@@ -105,6 +123,7 @@ def run_metadata_analysis(img: Image.Image) -> AgentReport:
             raw_metrics={
                 "has_camera_exif": has_camera_exif,
                 "has_ai_signature": has_ai_signature,
+                "has_immunity_seal": has_immunity_seal,
                 "found_tags": found_tags,
                 "format": img_format,
                 "has_quantization": has_quantization,

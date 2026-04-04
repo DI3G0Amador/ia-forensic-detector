@@ -22,8 +22,14 @@ OUTPUT_CSV = Path(__file__).parent / "evaluation_results.csv"
 
 CLASS_TO_LABEL = {
     "Provável IA": 1,
+    "IA (Aberrações Biológicas)": 1,
+    "IA (Com Edição de Photoshop)": 1,
     "Provável real": 0,
-    "Incerto": 0   # Conservador: tratamos Incerto como negativo 
+    "Provável real (Possível Edição Leve)": 0,
+    "Real (Autenticidade de Hardware)": 0,
+    "Real (Com Edição de Photoshop)": 0,
+    "Manipulação Humana (Photoshop)": 0, # Faremos 0 pois a origem primária era foto, mas no futuro poderíamos criar classe 2.
+    "Incerto": 0
 }
 
 
@@ -121,6 +127,10 @@ def main():
                 "ela_score": api_result.get("ela_score", 0),
                 "prnu_var": api_result.get("prnu_var", 0),
                 "cfa_grad": api_result.get("cfa_grad", 0),
+                "cmfd_features": api_result.get("cmfd_features", 0),
+                "anatomy_score": api_result.get("anatomy_score", 0),
+                "absolute_trigger": api_result.get("absolute_trigger", ""),
+                "disqualified_tests": " | ".join(api_result.get("disqualified_tests", [])),
             }
             
             # Modo CrewAI: adiciona colunas do Supervisor + Agentes

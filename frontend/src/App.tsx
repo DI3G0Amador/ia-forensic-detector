@@ -9,6 +9,7 @@ import { RegisterPage } from '@/pages/register'
 import { DashboardPage } from '@/pages/dashboard'
 import { AnalyzePage } from '@/pages/analyze'
 import { HistoryPage } from '@/pages/history'
+import { BillingPage } from '@/pages/billing'
 
 function AppContent() {
   const { restoreSession, isAuthenticated } = useAuthStore()
@@ -35,6 +36,7 @@ function AppContent() {
           <Route path="/dashboard" element={<DashboardPage />} />
           <Route path="/analyze" element={<AnalyzePage />} />
           <Route path="/history" element={<HistoryPage />} />
+          <Route path="/billing" element={<BillingPage />} />
         </Route>
       </Route>
 

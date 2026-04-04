@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react'
 import pb from '@/lib/pocketbase'
 import { useAuthStore } from '@/stores/auth-store'
-import { ShieldAlert, ShieldCheck, HelpCircle, Clock, Filter } from 'lucide-react'
+import { ShieldAlert, ShieldCheck, HelpCircle, Clock, Filter, ChevronDown, ChevronUp, Scissors } from 'lucide-react'
+import { ResultCard } from '@/components/result-card'
 
 interface AnalysisRecord {
   id: string
@@ -14,6 +15,8 @@ interface ParsedResult {
   classification?: string
   ia_probability_percent?: number
   classification_text?: string
+  absolute_trigger?: string | null
+  [key: string]: any
 }
 
 type FilterType = 'all' | 'ia' | 'real' | 'incerto'
@@ -22,6 +25,7 @@ export function HistoryPage() {
   const [records, setRecords] = useState<AnalysisRecord[]>([])
   const [loading, setLoading] = useState(true)
   const [filter, setFilter] = useState<FilterType>('all')
+  const [expandedId, setExpandedId] = useState<string | null>(null)
   const { token } = useAuthStore()
 
   useEffect(() => {
@@ -45,22 +49,28 @@ export function HistoryPage() {
   const filteredRecords = records.filter((r) => {
     if (filter === 'all') return true
     try {
-      const parsed: ParsedResult = JSON.parse(r.result_json)
-      if (filter === 'ia') return parsed.classification === 'Provável IA'
-      if (filter === 'real') return parsed.classification === 'Provável real'
-      if (filter === 'incerto') return parsed.classification === 'Incerto'
+      const parsed: ParsedResult = typeof r.result_json === 'string' ? JSON.parse(r.result_json) : r.result_json || {}
+      const c = parsed.classification || ''
+      if (filter === 'ia') return c.includes('IA') || c.includes('Photoshop') || c.includes('Manipulação') || !!parsed.absolute_trigger && parsed.absolute_trigger !== 'immunity'
+      if (filter === 'real') return (c.includes('real') || parsed.absolute_trigger === 'immunity') && !c.includes('Photoshop') && !c.includes('Manipulação')
+      if (filter === 'incerto') return c === 'Incerto' && !parsed.absolute_trigger
     } catch {
       return true
     }
     return true
   })
 
-  const getIcon = (classification: string | undefined) => {
-    switch (classification) {
-      case 'Provável IA': return { Icon: ShieldAlert, color: 'var(--color-danger)' }
-      case 'Provável real': return { Icon: ShieldCheck, color: 'var(--color-success)' }
-      default: return { Icon: HelpCircle, color: 'var(--color-warning)' }
+  const getIcon = (classification: string | undefined, absoluteTrigger?: string | null) => {
+    if (absoluteTrigger === 'immunity') return { Icon: ShieldCheck, color: 'var(--color-success)' }
+    if (absoluteTrigger === 'anatomy' || absoluteTrigger === 'cmfd') return { Icon: ShieldAlert, color: 'var(--color-danger)' }
+    
+    if (!classification) return { Icon: HelpCircle, color: 'var(--color-warning)' }
+    if (classification.includes('Photoshop') || classification.includes('Manipulação')) {
+      return { Icon: Scissors, color: 'var(--color-danger)' }
     }
+    if (classification.includes('IA')) return { Icon: ShieldAlert, color: 'var(--color-danger)' }
+    if (classification.includes('real')) return { Icon: ShieldCheck, color: 'var(--color-success)' }
+    return { Icon: HelpCircle, color: 'var(--color-warning)' }
   }
 
   return (
@@ -106,48 +116,65 @@ export function HistoryPage() {
           </p>
         </div>
       ) : (
-        <div className="space-y-3">
+        <div className="space-y-4">
           {filteredRecords.map((record) => {
             let parsed: ParsedResult = {}
             try {
-              parsed = JSON.parse(record.result_json)
+              parsed = typeof record.result_json === 'string' ? JSON.parse(record.result_json) : record.result_json || {}
             } catch {
               // empty
             }
-            const { Icon, color } = getIcon(parsed.classification)
+            const { Icon, color } = getIcon(parsed.classification, parsed.absolute_trigger)
             const date = new Date(record.created).toLocaleString('pt-BR')
+            const isExpanded = expandedId === record.id
 
             return (
-              <div key={record.id} className="card p-4 flex items-center gap-4">
-                <div
-                  className="w-10 h-10 rounded-lg flex items-center justify-center shrink-0"
-                  style={{ background: `color-mix(in srgb, ${color} 15%, transparent)` }}
+              <div key={record.id} className="flex flex-col gap-2">
+                <div 
+                  className="card p-4 flex items-center gap-4 cursor-pointer hover:border-[var(--color-accent)] transition-all"
+                  onClick={() => setExpandedId(isExpanded ? null : record.id)}
                 >
-                  <Icon className="w-5 h-5" style={{ color }} />
-                </div>
+                  <div
+                    className="w-10 h-10 rounded-lg flex items-center justify-center shrink-0"
+                    style={{ background: `color-mix(in srgb, ${color} 15%, transparent)` }}
+                  >
+                    <Icon className="w-5 h-5" style={{ color }} />
+                  </div>
 
-                <div className="flex-1 min-w-0">
-                  <p className="font-medium text-sm truncate" style={{ color: 'var(--color-text-primary)' }}>
-                    {parsed.classification_text ?? 'Análise'}
-                  </p>
-                  <div className="flex items-center gap-2 mt-0.5">
-                    <Clock className="w-3 h-3" style={{ color: 'var(--color-text-muted)' }} />
-                    <span className="text-xs" style={{ color: 'var(--color-text-muted)' }}>
-                      {date}
+                  <div className="flex-1 min-w-0">
+                    <p className="font-medium text-sm truncate" style={{ color: 'var(--color-text-primary)' }}>
+                      {parsed.classification_text ?? 'Análise'}
+                    </p>
+                    <div className="flex items-center gap-2 mt-0.5">
+                      <Clock className="w-3 h-3" style={{ color: 'var(--color-text-muted)' }} />
+                      <span className="text-xs" style={{ color: 'var(--color-text-muted)' }}>
+                        {date}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="text-right shrink-0 flex items-center gap-4">
+                    <span
+                      className="text-lg font-bold font-mono"
+                      style={{ color }}
+                    >
+                      {parsed.ia_probability_percent !== undefined
+                        ? `${parsed.ia_probability_percent.toFixed(1)}%`
+                        : '—'}
                     </span>
+                    {isExpanded ? <ChevronUp className="w-5 h-5 text-gray-400" /> : <ChevronDown className="w-5 h-5 text-gray-400" />}
                   </div>
                 </div>
-
-                <div className="text-right shrink-0">
-                  <span
-                    className="text-lg font-bold font-mono"
-                    style={{ color }}
-                  >
-                    {parsed.ia_probability_percent !== undefined
-                      ? `${parsed.ia_probability_percent.toFixed(1)}%`
-                      : '—'}
-                  </span>
-                </div>
+                
+                {/* Expanded Details */}
+                {isExpanded && (
+                  <div className="pl-4 border-l-2 border-[var(--color-accent)] ml-4 animate-in slide-in-from-top-4 fade-in duration-300">
+                    <ResultCard 
+                      result={{ ...parsed, analysis_id: record.id } as any} 
+                      previewUrl={parsed.ela_heatmap_full || ''} 
+                    />
+                  </div>
+                )}
               </div>
             )
           })}

@@ -1,3 +1,4 @@
+@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600&display=swap');
 @import "tailwindcss";
 
 /* ========================================
@@ -5,8 +6,6 @@
    Paleta: Preto + Dourado (#c9a84c) + Azul Neon (#00b4ff)
    Typography: Outfit + JetBrains Mono
    ======================================== */
-
-@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600&display=swap');
 
 @theme {
   /* Core — Preto puro com nuances */
@@ -51,8 +50,8 @@
   /* Status Colors */
   --color-danger: #f43f5e;
   --color-danger-glow: rgba(244, 63, 94, 0.10);
-  --color-success: #10b981;
-  --color-success-glow: rgba(16, 185, 129, 0.10);
+  --color-success: #00b4ff;
+  --color-success-glow: rgba(0, 180, 255, 0.12);
   --color-warning: #f59e0b;
   --color-warning-glow: rgba(245, 158, 11, 0.10);
 
@@ -62,7 +61,7 @@
   --gradient-neon: linear-gradient(135deg, #00b4ff 0%, #0088cc 100%);
   --gradient-gold-neon: linear-gradient(135deg, #c9a84c 0%, #00b4ff 100%);
   --gradient-danger: linear-gradient(135deg, #f43f5e 0%, #e11d48 100%);
-  --gradient-success: linear-gradient(135deg, #10b981 0%, #059669 100%);
+  --gradient-success: linear-gradient(135deg, #00b4ff 0%, #0088cc 100%);
   --gradient-card: linear-gradient(160deg, rgba(17, 17, 17, 0.9) 0%, rgba(10, 10, 10, 0.9) 100%);
 
   /* Shadows */
@@ -173,10 +172,14 @@
   .card {
     background: var(--gradient-card);
     backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
     border: 1px solid var(--color-border-default);
     border-radius: var(--radius-lg);
     box-shadow: var(--shadow-card);
     transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+    transform: translateZ(0);
+    backface-visibility: hidden;
+    will-change: transform, opacity;
   }
 
   .card:hover {
@@ -290,7 +293,7 @@
   .badge-real {
     background: var(--color-success-glow);
     color: var(--color-success);
-    border: 1px solid rgba(16, 185, 129, 0.25);
+    border: 1px solid rgba(0, 180, 255, 0.25);
     padding: 0.3rem 0.85rem;
     border-radius: 9999px;
     font-size: 0.7rem;
@@ -331,8 +334,8 @@
     left: 0;
     width: 100%;
     height: 2px;
-    background: linear-gradient(90deg, transparent, var(--color-neon), transparent);
-    box-shadow: 0 0 20px var(--color-neon), 0 0 60px var(--color-neon-glow);
+    background: linear-gradient(90deg, transparent, var(--color-accent), transparent);
+    box-shadow: 0 0 20px var(--color-accent), 0 0 60px var(--color-accent-glow);
     animation: scan-line 2s ease-in-out infinite;
   }
 
@@ -373,7 +376,7 @@
     opacity: 0;
     visibility: hidden;
     transition: all 0.2s ease;
-    z-index: 100;
+    z-index: 1000;
     pointer-events: none;
   }
 

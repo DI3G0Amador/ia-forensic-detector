@@ -3,7 +3,7 @@ import bcrypt
 import os
 
 # Emulate PocketBase's bcrypt hashing
-password = b"admin12345"
+password = b"Teste@123456!"
 salt = bcrypt.gensalt(rounds=12)
 hashed = bcrypt.hashpw(password, salt)
 
@@ -13,7 +13,7 @@ conn = sqlite3.connect(db_path)
 cursor = conn.cursor()
 
 # Check if admin already exists
-cursor.execute("SELECT id FROM _admins WHERE email = 'admin@explorai.com'")
+cursor.execute("SELECT id FROM _admins WHERE email = 'diego.dlas.ia@gmail.com'")
 admin = cursor.fetchone()
 
 if not admin:
@@ -30,11 +30,14 @@ if not admin:
     cursor.execute("""
         INSERT INTO _admins (id, email, passwordHash, created, updated)
         VALUES (?, ?, ?, ?, ?)
-    """, (new_id, 'admin@explorai.com', hashed.decode('utf-8'), now, now))
-    
+    """, (new_id, 'diego.dlas.ia@gmail.com', hashed.decode('utf-8'), now, now))
     conn.commit()
     print("Admin inserted successfully.")
 else:
-    print("Admin already exists.")
+    # Update existing admin password
+    print("Admin already exists. Updating password to 'Teste@123456!'...")
+    cursor.execute("UPDATE _admins SET passwordHash = ? WHERE email = 'diego.dlas.ia@gmail.com'", (hashed.decode('utf-8'),))
+    conn.commit()
+    print("Password updated successfully.")
 
 conn.close()

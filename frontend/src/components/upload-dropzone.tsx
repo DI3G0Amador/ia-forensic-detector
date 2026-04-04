@@ -1,5 +1,6 @@
 import { useCallback, useState, useRef } from 'react'
 import { Upload, Image as ImageIcon, X } from 'lucide-react'
+import { motion, AnimatePresence } from 'framer-motion'
 
 interface UploadDropzoneProps {
   onImageReady: (file: File, base64: string, preview: string) => void
@@ -74,63 +75,98 @@ export function UploadDropzone({ onImageReady, disabled }: UploadDropzoneProps) 
 
   return (
     <div className="w-full">
-      {preview ? (
-        /* Preview da imagem selecionada */
-        <div className="relative card p-4">
-          <button
-            onClick={clearPreview}
-            className="absolute top-3 right-3 w-8 h-8 rounded-full flex items-center justify-center cursor-pointer z-10"
-            style={{ background: 'rgba(0,0,0,0.7)', color: 'var(--color-text-primary)' }}
+      <AnimatePresence mode="wait">
+        {preview ? (
+          /* Preview da imagem selecionada */
+          <motion.div
+            key="preview"
+            initial={{ opacity: 0, scale: 0.95 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.95 }}
+            transition={{ duration: 0.2 }}
+            className="relative card p-4"
           >
-            <X className="w-4 h-4" />
-          </button>
-          <img
-            src={preview}
-            alt="Preview"
-            className="w-full max-h-[400px] object-contain rounded-lg"
-            style={{ background: 'var(--color-bg-secondary)' }}
-          />
-        </div>
-      ) : (
-        /* Zona de drop */
-        <div
-          onDrop={handleDrop}
-          onDragOver={handleDragOver}
-          onDragLeave={handleDragLeave}
-          onClick={() => !disabled && fileInputRef.current?.click()}
-          className="card p-12 flex flex-col items-center justify-center text-center cursor-pointer transition-all"
-          style={{
-            borderStyle: 'dashed',
-            borderWidth: '2px',
-            borderColor: isDragging ? 'var(--color-accent)' : 'var(--color-border-default)',
-            background: isDragging ? 'var(--color-accent-glow)' : 'var(--color-bg-card)',
-            opacity: disabled ? 0.5 : 1,
-          }}
-        >
-          <div
-            className="w-16 h-16 rounded-2xl flex items-center justify-center mb-4"
-            style={{ background: 'var(--color-accent-glow)' }}
+            <button
+              onClick={clearPreview}
+              className="absolute top-3 right-3 w-8 h-8 rounded-full flex items-center justify-center cursor-pointer z-10 hover:bg-red-500/20 transition-colors"
+              style={{ background: 'rgba(0,0,0,0.7)', color: 'var(--color-text-primary)' }}
+              aria-label="Remover imagem"
+            >
+              <X className="w-4 h-4" />
+            </button>
+            <img
+              src={preview}
+              alt="Preview"
+              className="w-full max-h-[400px] object-contain rounded-lg"
+              style={{ background: 'var(--color-bg-secondary)' }}
+            />
+          </motion.div>
+        ) : (
+          /* Zona de drop */
+          <motion.div
+            key="dropzone"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1, scale: isDragging ? 1.02 : 1 }}
+            exit={{ opacity: 0 }}
+            whileHover={disabled ? {} : { scale: 1.01 }}
+            whileTap={disabled ? {} : { scale: 0.98 }}
+            transition={{ duration: 0.2 }}
+            onDrop={handleDrop}
+            onDragOver={handleDragOver}
+            onDragLeave={handleDragLeave}
+            onClick={() => !disabled && fileInputRef.current?.click()}
+            role="button"
+            tabIndex={disabled ? -1 : 0}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault()
+                if (!disabled) fileInputRef.current?.click()
+              }
+            }}
+            aria-disabled={disabled}
+            className="card p-12 flex flex-col items-center justify-center text-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            style={{
+              borderStyle: 'dashed',
+              borderWidth: '2px',
+              borderColor: isDragging ? 'var(--color-accent)' : 'var(--color-border-default)',
+              background: isDragging ? 'var(--color-accent-glow)' : 'var(--color-bg-card)',
+              opacity: disabled ? 0.5 : 1,
+            }}
           >
-            {isDragging ? (
-              <ImageIcon className="w-8 h-8" style={{ color: 'var(--color-accent)' }} />
-            ) : (
-              <Upload className="w-8 h-8" style={{ color: 'var(--color-accent)' }} />
-            )}
-          </div>
-          <p className="font-medium mb-1" style={{ color: 'var(--color-text-primary)' }}>
-            {isDragging ? 'Solte a imagem aqui' : 'Arraste uma imagem ou clique para selecionar'}
-          </p>
-          <p className="text-sm" style={{ color: 'var(--color-text-muted)' }}>
-            JPEG, PNG ou WebP — Máximo {MAX_SIZE_MB}MB
-          </p>
-        </div>
-      )}
+            <motion.div
+              animate={{ y: isDragging ? -5 : 0 }}
+              className="w-16 h-16 rounded-2xl flex items-center justify-center mb-4"
+              style={{ background: 'var(--color-accent-glow)' }}
+            >
+              {isDragging ? (
+                <ImageIcon className="w-8 h-8" style={{ color: 'var(--color-accent)' }} />
+              ) : (
+                <Upload className="w-8 h-8" style={{ color: 'var(--color-accent)' }} />
+              )}
+            </motion.div>
+            <p className="font-medium mb-1" style={{ color: 'var(--color-text-primary)' }}>
+              {isDragging ? 'Solte a imagem aqui' : 'Arraste uma imagem ou clique para selecionar'}
+            </p>
+            <p className="text-sm" style={{ color: 'var(--color-text-muted)' }}>
+              JPEG, PNG ou WebP — Máximo {MAX_SIZE_MB}MB
+            </p>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
-      {error && (
-        <p className="text-sm mt-3 text-center" style={{ color: 'var(--color-danger)' }}>
-          {error}
-        </p>
-      )}
+      <AnimatePresence>
+        {error && (
+          <motion.p
+            initial={{ opacity: 0, y: -10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -10 }}
+            className="text-sm mt-3 text-center"
+            style={{ color: 'var(--color-danger)' }}
+          >
+            {error}
+          </motion.p>
+        )}
+      </AnimatePresence>
 
       <input
         ref={fileInputRef}
@@ -138,6 +174,8 @@ export function UploadDropzone({ onImageReady, disabled }: UploadDropzoneProps) 
         accept={ACCEPTED_TYPES.join(',')}
         onChange={handleFileSelect}
         className="hidden"
+        aria-hidden="true"
+        tabIndex={-1}
       />
     </div>
   )

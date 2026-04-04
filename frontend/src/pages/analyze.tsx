@@ -1,14 +1,44 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useAnalysis } from '@/hooks/use-analysis'
 import { UploadDropzone } from '@/components/upload-dropzone'
 import { ResultCard } from '@/components/result-card'
 import { Shield, RotateCcw, Loader2 } from 'lucide-react'
 
+const loadingMessages = [
+  { title: "Inicializando Motor Forense...", desc: "Calculando limites de brilho, variação e entropia da evidência" },
+  { title: "Manager Certeiro mapeando...", desc: "Buscando assinaturas C2PA e extraindo perfis de atalho" },
+  { title: "Metadata Specialist verificando...", desc: "Varrendo dados EXIF por metadados de câmeras físicas" },
+  { title: "ELA Specialist (Error Level Analysis)...", desc: "Criando mapa de calor térmico e caçando anomalias de compressão JPEG" },
+  { title: "Noise & PRNU Specialist operando...", desc: "Aplicando Transformada Wavelet para isolar ruído do silício do sensor" },
+  { title: "ViT Machine Learning rodando...", desc: "Calculando vetores de atenção na Rede Neural Transformer" },
+  { title: "Supervisor Finalizando...", desc: "Sintetizando os relatórios multi-agentes e emitindo laudo conclusivo" }
+]
+
 export function AnalyzePage() {
   const [selectedFile, setSelectedFile] = useState<File | null>(null)
   const [previewUrl, setPreviewUrl] = useState<string>('')
   const [imageBase64, setImageBase64] = useState<string>('')
+  const [loadingStep, setLoadingStep] = useState(0)
   const analysis = useAnalysis()
+
+  useEffect(() => {
+    if (!analysis.isPending) {
+      setLoadingStep(0)
+      return
+    }
+
+    // Cronograma simulado de carregamento dos agentes (15 segundos total)
+    const timers = [
+      setTimeout(() => setLoadingStep(1), 1500),
+      setTimeout(() => setLoadingStep(2), 3500),
+      setTimeout(() => setLoadingStep(3), 6000),
+      setTimeout(() => setLoadingStep(4), 8500),
+      setTimeout(() => setLoadingStep(5), 11000),
+      setTimeout(() => setLoadingStep(6), 13500)
+    ]
+
+    return () => timers.forEach(clearTimeout)
+  }, [analysis.isPending])
 
   const handleImageReady = (file: File, base64: string, preview: string) => {
     setSelectedFile(file)
@@ -28,6 +58,8 @@ export function AnalyzePage() {
     setImageBase64('')
     analysis.reset()
   }
+
+  const currentMessage = loadingMessages[Math.min(loadingStep, loadingMessages.length - 1)]
 
   return (
     <div className="space-y-6">
@@ -73,28 +105,65 @@ export function AnalyzePage() {
         </>
       )}
 
-      {/* Loading: scanning animation */}
+      {/* Loading: Skeleton loader resembling ResultCard */}
       {analysis.isPending && (
-        <div className="card p-12 flex flex-col items-center justify-center text-center">
-          <div className="relative w-48 h-48 mb-6 scan-animation rounded-xl overflow-hidden">
-            {previewUrl && (
-              <img
-                src={previewUrl}
-                alt="Analisando..."
-                className="w-full h-full object-cover"
-                style={{ filter: 'brightness(0.6)' }}
-              />
-            )}
+        <div className="space-y-6 animate-pulse">
+          <div className="card p-8 flex flex-col md:flex-row items-center gap-8">
+            {/* Imagem em análise (Scanner) */}
+            <div className="relative shrink-0 w-[180px] h-[180px] rounded-2xl overflow-hidden scan-animation border-[2px]" style={{ borderColor: 'var(--color-accent-glow)' }}>
+              {previewUrl ? (
+                <img
+                  src={previewUrl}
+                  alt="Analisando evidência..."
+                  className="w-full h-full object-cover opacity-80"
+                  style={{ filter: 'brightness(0.7)' }}
+                />
+              ) : (
+                <div className="w-full h-full bg-[var(--color-bg-elevated)]" />
+              )}
+            </div>
+            {/* Skeleton Text */}
+            <div className="flex-1 w-full space-y-4">
+              <div className="flex items-center gap-3">
+                <div className="w-7 h-7 rounded-full" style={{ background: 'var(--color-bg-elevated)' }} />
+                <div className="w-24 h-6 rounded-full" style={{ background: 'var(--color-bg-elevated)' }} />
+              </div>
+              <div className="space-y-2">
+                <div className="w-full h-4 rounded-full" style={{ background: 'var(--color-bg-secondary)' }} />
+                <div className="w-3/4 h-4 rounded-full" style={{ background: 'var(--color-bg-secondary)' }} />
+              </div>
+              <div className="mt-6">
+                <div className="flex items-center gap-2 mb-2">
+                  <Loader2 className="w-4 h-4 animate-spin" style={{ color: 'var(--color-accent)' }} />
+                  <span className="text-sm font-semibold" style={{ color: 'var(--color-accent)' }}>
+                    {currentMessage.title}
+                  </span>
+                </div>
+                <div className="w-full h-1.5 rounded-full overflow-hidden" style={{ background: 'var(--color-bg-primary)' }}>
+                  <div 
+                    className="h-full rounded-full transition-all duration-1000 ease-out"
+                    style={{ 
+                      width: `${((loadingStep + 1) / loadingMessages.length) * 100}%`,
+                      background: 'var(--color-accent)'
+                    }}
+                  />
+                </div>
+                <p className="text-xs mt-2" style={{ color: 'var(--color-text-muted)' }}>{currentMessage.desc}</p>
+              </div>
+            </div>
           </div>
-          <div className="flex items-center gap-2 mb-2">
-            <Loader2 className="w-5 h-5 animate-spin" style={{ color: 'var(--color-accent)' }} />
-            <span className="text-lg font-semibold" style={{ color: 'var(--color-text-primary)' }}>
-              Analisando imagem...
-            </span>
+          {/* Skeleton Metrics */}
+          <div className="card p-6">
+            <div className="w-40 h-5 rounded-md mb-4" style={{ background: 'var(--color-bg-elevated)' }} />
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+              {[1,2,3,4,5].map(i => (
+                <div key={i} className="metric-card space-y-3">
+                  <div className="w-16 h-3 rounded-full" style={{ background: 'var(--color-bg-secondary)' }} />
+                  <div className="w-20 h-6 rounded-md" style={{ background: 'var(--color-bg-secondary)' }} />
+                </div>
+              ))}
+            </div>
           </div>
-          <p className="text-sm" style={{ color: 'var(--color-text-muted)' }}>
-            Executando ELA, FFT, PRNU, CFA e inferência do modelo ViT
-          </p>
         </div>
       )}
 

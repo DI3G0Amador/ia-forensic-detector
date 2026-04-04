@@ -21,6 +21,7 @@ class AnalysisResponse(BaseModel):
     # Sistema Freemium (PocketBase)
     upsell_message: str = Field(..., description="Mensagem de upsell para conversão do relatório pago")
     credits_remaining: int = Field(..., description="Saldo de créditos restantes do usuário")
+    reports_remaining: int = Field(0, description="Saldo de créditos de relatório restantes do usuário")
     credit_used: bool = Field(..., description="Flag booleana indicando se um crédito foi descontado nesta transação")
     credit_message: str = Field(..., description="Mensagem de status sobre o consumo de crédito")
     plan: Optional[str] = Field(None, description="Plano atual do usuário (free, basic, advanced, pro)")

@@ -62,6 +62,8 @@ meu_modelo_forense_v1/**/*
 *.bin
 *.ckpt
 *.onnx
+*.task
+backend/models/
 tests/evaluation_results.csv
 tests/*.csv
 tests/images/*_processed.*

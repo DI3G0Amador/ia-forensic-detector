@@ -51,8 +51,8 @@ def run_noise_fft_analysis(img: Image.Image) -> AgentReport:
         fft_score = max(0.0, min(1.0, (np.mean(center) - border) / 100.0))
         
         # ===== Interpretação composta =====
-        # PRNU: câmeras reais > 10, IA < 2
-        prnu_is_real = prnu_var > 10.0
+        # PRNU: câmeras reais > 4.5 (acomodando celulares modernos), IA < 2
+        prnu_is_real = prnu_var > 4.5
         prnu_is_ia = prnu_var < 2.0
         
         # CFA: câmeras reais têm gradientes irregulares (> 4)
@@ -63,7 +63,7 @@ def run_noise_fft_analysis(img: Image.Image) -> AgentReport:
         real_signals = 0
         
         if prnu_is_ia:
-            ia_signals += 2  # PRNU baixo é forte indício de IA
+            ia_signals += 2
         elif prnu_is_real:
             real_signals += 2
         

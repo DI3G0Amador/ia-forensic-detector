@@ -19,14 +19,14 @@ export default defineConfig({
     host: true,
     proxy: {
       '/api': {
-        // Aponta para o container "backend" do docker-compose
-        target: 'http://backend:8000',
+        // Aponta para o backend local na porta 8000
+        target: 'http://127.0.0.1:8000',
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/api/, ''),
       },
       '/pb': {
-        // Aponta para o container "pocketbase" do docker-compose
-        target: 'http://pocketbase:8090',
+        // Aponta para o pocketbase local na porta 8090
+        target: 'http://127.0.0.1:8090',
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/pb/, ''),
       },

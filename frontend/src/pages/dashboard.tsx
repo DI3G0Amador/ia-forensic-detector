@@ -1,5 +1,5 @@
 import { useNavigate } from 'react-router-dom'
-import { Search, CreditCard, Shield, TrendingUp, Loader2 } from 'lucide-react'
+import { Search, CreditCard, Shield, TrendingUp, Loader2, WalletCards } from 'lucide-react'
 import { useCredits } from '@/hooks/use-credits'
 
 export function DashboardPage() {
@@ -19,7 +19,7 @@ export function DashboardPage() {
       </div>
 
       {/* Stats Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {/* CTA — Nova Análise */}
         <button
           onClick={() => navigate('/analyze')}
@@ -74,19 +74,41 @@ export function DashboardPage() {
           <div className="flex items-center gap-3 mb-3">
             <div
               className="w-10 h-10 rounded-lg flex items-center justify-center"
-              style={{ background: 'rgba(139, 92, 246, 0.15)' }}
+              style={{ background: 'var(--color-neon-glow)' }}
             >
-              <TrendingUp className="w-5 h-5" style={{ color: '#8b5cf6' }} />
+              <TrendingUp className="w-5 h-5" style={{ color: 'var(--color-neon)' }} />
             </div>
             <span className="text-lg font-semibold" style={{ color: 'var(--color-text-primary)' }}>
               Precisão
             </span>
           </div>
-          <p className="text-3xl font-bold" style={{ color: '#8b5cf6' }}>95%</p>
+          <p className="text-3xl font-bold" style={{ color: 'var(--color-neon)' }}>95%</p>
           <p className="text-xs mt-1" style={{ color: 'var(--color-text-muted)' }}>
             acurácia do modelo atual
           </p>
         </div>
+
+        {/* Assinaturas */}
+        <button
+          onClick={() => navigate('/billing')}
+          className="card p-6 text-left cursor-pointer group"
+          style={{ border: '1px solid var(--color-border-default)' }}
+        >
+          <div className="flex items-center gap-3 mb-3">
+            <div
+              className="w-10 h-10 rounded-lg flex items-center justify-center"
+              style={{ background: 'rgba(201,168,76,0.14)' }}
+            >
+              <WalletCards className="w-5 h-5" style={{ color: 'var(--color-gold)' }} />
+            </div>
+            <span className="text-lg font-semibold" style={{ color: 'var(--color-text-primary)' }}>
+              Assinaturas
+            </span>
+          </div>
+          <p className="text-sm" style={{ color: 'var(--color-text-muted)' }}>
+            Gerencie seu plano, créditos e pagamentos PIX.
+          </p>
+        </button>
       </div>
 
       {/* How it works */}

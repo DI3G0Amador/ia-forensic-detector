@@ -27,6 +27,7 @@ async def _get_admin_token(client: AsyncClient) -> str:
     if _admin_token and _admin_token_expiry and agora < (_admin_token_expiry - timedelta(minutes=10)):
         return _admin_token
         
+    # Tenta primeiro Superusers (v0.22+)
     try:
         response = await client.post(
             f"{POCKETBASE_URL}/api/collections/_superusers/auth-with-password",
@@ -37,9 +38,21 @@ async def _get_admin_token(client: AsyncClient) -> str:
         _admin_token = data["token"]
         _admin_token_expiry = agora + timedelta(hours=1)
         return _admin_token
-    except Exception as e:
-        logger.error(f"Erro Crítico: Falha ao autenticar Backend como Admin no PocketBase: {e}")
-        raise HTTPException(status_code=500, detail="Erro de configuração de segurança interna")
+    except Exception:
+        # Fallback para Admins (v0.21 e anteriores)
+        try:
+            response = await client.post(
+                f"{POCKETBASE_URL}/api/admins/auth-with-password",
+                json={"identity": PB_ADMIN_EMAIL, "password": PB_ADMIN_PASSWORD}
+            )
+            response.raise_for_status()
+            data = response.json()
+            _admin_token = data["token"]
+            _admin_token_expiry = agora + timedelta(hours=1)
+            return _admin_token
+        except Exception as e:
+            logger.error(f"Erro Crítico: Falha ao autenticar Backend como Admin (ambos os endpoints): {e}")
+            raise HTTPException(status_code=500, detail="Erro de configuração de segurança interna (Admin Auth)")
 
 
 async def authenticate_user(client: AsyncClient, authorization: str) -> str:
@@ -60,11 +73,11 @@ async def authenticate_user(client: AsyncClient, authorization: str) -> str:
         raise HTTPException(status_code=500, detail="Erro interno na comunicação de autenticação")
 
 
-async def get_or_create_subscription(client: AsyncClient, user_id: str, authorization: str) -> tuple[str, str, int]:
+async def get_or_create_subscription(client: AsyncClient, user_id: str, authorization: str) -> tuple[str, str, int, int]:
     """
     Busca a assinatura (subscription) do usuário.
-    Se não existir, cria uma no plano 'free' com 3 créditos.
-    Retorna (subscription_id, plan_type, credits_remaining).
+    Se não existir, cria uma no plano 'free' com 3 créditos de análise e 0 de relatório.
+    Retorna (subscription_id, plan_type, credits_remaining, reports_remaining).
     """
     try:
         sub_response = await client.get(
@@ -96,21 +109,21 @@ async def get_or_create_subscription(client: AsyncClient, user_id: str, authoriz
             )
             create_response.raise_for_status()
             sub_record = create_response.json()
-            return sub_record["id"], "free", 3
+            return sub_record["id"], "free", 3, 0
 
         sub_record = items[0]
         sub_id = sub_record["id"]
         plan_type = sub_record.get("plan_type", "free")
         credits_remaining = sub_record.get("credits_remaining", 0)
+        reports_remaining = sub_record.get("reports_remaining", 0)
 
-        # Lógica de Reset Diário para plano FREE (ou outros planos se desejado)
-        # No plano FREE, resetamos para 3 créditos todo dia.
-        # Pegamos a data da última atualização para saber se mudou o dia.
+        # Lógica de Reset Diário exata APENAS para o plano FREE
         updated_str = sub_record.get("updated", "")
-        last_update = datetime.fromisoformat(updated_str.replace('Z', '+00:00'))
         
-        if (agora - last_update).total_seconds() > 86400:
-            if plan_type == "free":
+        if updated_str and plan_type == "free":
+            last_update = datetime.fromisoformat(updated_str.replace('Z', '+00:00'))
+            # Renova apenas se for um dia calendário diferente
+            if last_update.date() < agora.date():
                 admin_token = await _get_admin_token(client)
                 await client.patch(
                     f"{POCKETBASE_URL}/api/collections/subscriptions/records/{sub_id}",
@@ -119,20 +132,34 @@ async def get_or_create_subscription(client: AsyncClient, user_id: str, authoriz
                 )
                 credits_remaining = 3
 
-        return sub_id, plan_type, credits_remaining
+        return sub_id, plan_type, credits_remaining, reports_remaining
 
     except Exception as e:
-        logger.error(f"Erro ao gerenciar assinatura: {e}")
-        raise HTTPException(status_code=500, detail="Erro ao sincronizar plano do usuário")
+        import traceback
+        error_msg = f"Erro ao gerenciar assinatura: {str(e)}"
+        logger.error(error_msg)
+        logger.error(traceback.format_exc())
+        raise HTTPException(status_code=500, detail=f"Erro interno: {str(e)}")
 
 async def deduct_credit(client: AsyncClient, sub_id: str, credits_remaining: int, authorization: str) -> None:
     """Consome 1 crédito da assinatura do usuário."""
     admin_token = await _get_admin_token(client)
-    await client.patch(
+    resp = await client.patch(
         f"{POCKETBASE_URL}/api/collections/subscriptions/records/{sub_id}",
         json={"credits_remaining": credits_remaining},
         headers={"Authorization": admin_token, "Content-Type": "application/json"}
     )
+    resp.raise_for_status()
+
+async def deduct_report_credit(client: AsyncClient, sub_id: str, reports_remaining: int) -> None:
+    """Consome 1 crédito de relatório da conta do usuário (Requer Admin)."""
+    admin_token = await _get_admin_token(client)
+    resp = await client.patch(
+        f"{POCKETBASE_URL}/api/collections/subscriptions/records/{sub_id}",
+        json={"reports_remaining": reports_remaining},
+        headers={"Authorization": admin_token, "Content-Type": "application/json"}
+    )
+    resp.raise_for_status()
 
 
 async def save_analysis_log(
@@ -141,11 +168,32 @@ async def save_analysis_log(
     """Salva o log da análise na coleção analyses do PocketBase (Requer Admin)."""
     try:
         admin_token = await _get_admin_token(client)
+        
+        # Garantir que temos um dicionário (Pydantic model_dump ou dict copy)
+        if hasattr(analysis_response, "model_dump"):
+            save_data = analysis_response.model_dump()
+        elif isinstance(analysis_response, dict):
+            save_data = analysis_response.copy()
+        else:
+            save_data = {}
+
+        # Remove campos de imagem base64 que pesam muito
+        fields_to_clear = ["ela_heatmap_full", "ela_heatmap", "original_image_base64"]
+        for field in fields_to_clear:
+            if field in save_data:
+                save_data[field] = ""
+        
+        # Opcional: limitar tamanho dos relatórios dos agentes se necessário
+        if "agent_reports" in save_data and save_data["agent_reports"]:
+            for agent in save_data["agent_reports"]:
+                if "evidence" in agent and agent["evidence"] and len(agent["evidence"]) > 5000:
+                    agent["evidence"] = agent["evidence"][:5000] + "... [truncado para persistência]"
+            
         response = await client.post(
             f"{POCKETBASE_URL}/api/collections/analyses/records",
             json={
                 "user": user_id,
-                "result_json": json.dumps(analysis_response),
+                "result_json": json.dumps(save_data),
                 # Transformando o booleano 'is_ia' na classificação textual que o banco espera
                 "classification": "Provável IA" if is_ia else "Provável Real",
             },
@@ -153,6 +201,9 @@ async def save_analysis_log(
         )
         response.raise_for_status()
         return response.json().get("id")
+    except HTTPStatusError as e:
+        logger.error(f"HTTPStatusError PocketBase: {e.response.text}")
+        return None
     except Exception as e:
-        logger.warning(f"Falha ao salvar log de análise no PocketBase: {e}")
+        logger.error(f"Falha ao salvar log de análise no PocketBase: {e}")
         return None

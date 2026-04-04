@@ -1,5 +1,6 @@
 import asyncio
 import logging
+from time import perf_counter
 from fastapi import APIRouter, HTTPException, Request, Depends, UploadFile, File
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from slowapi import Limiter
@@ -28,26 +29,37 @@ limiter = Limiter(key_func=get_remote_address)
 # Configura o Bearer Token no Swagger
 security = HTTPBearer()
 
+
 @router.get("/credits")
 async def get_credits(credentials: HTTPAuthorizationCredentials = Depends(security)):
     """Retorna os créditos atuais do usuário (cria ou reseta se necessário)."""
+    t0 = perf_counter()
     authorization = f"Bearer {credentials.credentials}"
     async with AsyncClient(timeout=10.0) as client:
         try:
             user_id = await authenticate_user(client, authorization)
-            _, plan, credits_left = await get_or_create_subscription(client, user_id, authorization)
-            return {"credits_left": credits_left, "plan": plan}
+            _, plan, credits_left, reports_left = await get_or_create_subscription(
+                client, user_id, authorization
+            )
+            elapsed_ms = (perf_counter() - t0) * 1000
+            logger.info("perf.get_credits total_ms=%.2f", elapsed_ms)
+            return {
+                "credits_left": credits_left,
+                "reports_left": reports_left,
+                "plan": plan,
+            }
         except HTTPException:
             raise
         except Exception as e:
             raise HTTPException(status_code=500, detail=str(e))
 
+
 @router.post("/analyze", response_model=AnalysisResponse)
 @limiter.limit("5/minute")
 async def analyze_endpoint(
     request: Request,
-    file: UploadFile = File(...), # <-- A MÁGICA DO MULTIPART ACONTECE AQUI
-    credentials: HTTPAuthorizationCredentials = Depends(security)
+    file: UploadFile = File(...),  # <-- A MÁGICA DO MULTIPART ACONTECE AQUI
+    credentials: HTTPAuthorizationCredentials = Depends(security),
 ) -> AnalysisResponse:
     """
     Endpoint principal de análise forense com imagem via Upload Direto.
@@ -58,31 +70,49 @@ async def analyze_endpoint(
     - Autenticação e informações de crédito vêm do PocketBase.
     """
     if not file.content_type.startswith("image/"):
-        raise HTTPException(status_code=400, detail="O arquivo enviado não é uma imagem válida.")
+        raise HTTPException(
+            status_code=400, detail="O arquivo enviado não é uma imagem válida."
+        )
 
+    t_total_start = perf_counter()
     authorization = f"Bearer {credentials.credentials}"
+    timing_ms: dict[str, float] = {}
 
     async with AsyncClient(timeout=10.0) as client:
         # 1. Autenticar e obter user_id
+        t_auth = perf_counter()
         user_id = await authenticate_user(client, authorization)
+        timing_ms["auth"] = (perf_counter() - t_auth) * 1000
 
         # 2. Consultar assinatura e créditos do usuário
-        sub_id, plan, credits_left = await get_or_create_subscription(client, user_id, authorization)
+        t_subscription = perf_counter()
+        sub_id, plan, credits_left, reports_left = await get_or_create_subscription(
+            client, user_id, authorization
+        )
+        timing_ms["subscription"] = (perf_counter() - t_subscription) * 1000
 
         # 3. Executar análise forense (em thread separada para não bloquear o event loop)
         try:
             # Lê os bytes puros da memória
+            t_read = perf_counter()
+            if getattr(file, "size", None) is not None and getattr(file, "size") > 50 * 1024 * 1024:
+                 raise HTTPException(status_code=413, detail="Tamanho de arquivo excede o limite de 50MB.")
             image_bytes = await file.read()
-            
+            if len(image_bytes) > 50 * 1024 * 1024:
+                 raise HTTPException(status_code=413, detail="Tamanho de arquivo excede o limite de 50MB.")
+            timing_ms["file_read"] = (perf_counter() - t_read) * 1000
+
             # Passa os bytes crus diretamente para o nosso motor calibrado
+            t_forensic = perf_counter()
             result = await asyncio.to_thread(analyze_image, image_bytes)
-            
+            timing_ms["forensic"] = (perf_counter() - t_forensic) * 1000
+
             fake_score = result.get("fake_score", 0.0)
             classification = result.get("classification", "Incerto")
         except ValueError as e:
             raise HTTPException(status_code=400, detail=str(e))
 
-        is_ia = (classification == "Provável IA")
+        is_ia = classification == "Provável IA"
         credit_used = False
         credit_message = "Não consumiu crédito (provável real/incerto)"
 
@@ -91,12 +121,14 @@ async def analyze_endpoint(
             if credits_left <= 0:
                 raise HTTPException(
                     status_code=403,
-                    detail="Limite diário gratuito de análises atingido. Compre créditos ou aguarde o reset amanhã."
+                    detail="Limite diário gratuito de análises atingido. Compre créditos ou aguarde o reset amanhã.",
                 )
             credits_left -= 1
             credit_used = True
             credit_message = "Crédito gasto"
+            t_deduct = perf_counter()
             await deduct_credit(client, sub_id, credits_left, authorization)
+            timing_ms["credit_deduct"] = (perf_counter() - t_deduct) * 1000
 
         ia_probability_percent = round(fake_score * 100, 1)
 
@@ -105,14 +137,17 @@ async def analyze_endpoint(
         supervisor_confidence = None
         supervisor_justification = None
         agent_reports_data = None
+        t_crew = perf_counter()
         try:
             verdict, agent_reports_data = await asyncio.to_thread(
                 run_forensic_crew, result, image_bytes
             )
+            timing_ms["crew"] = (perf_counter() - t_crew) * 1000
             supervisor_explanation = verdict.explanation
             supervisor_confidence = verdict.confidence
             supervisor_justification = verdict.justification
         except Exception as e:
+            timing_ms["crew"] = (perf_counter() - t_crew) * 1000
             logger.warning(f"CrewAI falhou (fallback ativo): {e}")
 
         # 6. Montar response tipado
@@ -127,8 +162,9 @@ async def analyze_endpoint(
             ml_score=result.get("ml_score", 0.0),
             fake_score=fake_score,
             ela_heatmap_full=result.get("ela_heatmap_full", ""),
-            upsell_message="Quer o relatório completo com PDF, heatmap em alta qualidade e análise técnica detalhada por apenas R$ 100,00? Clique aqui.",
+            upsell_message="Quer o relatório completo com PDF, heatmap em alta qualidade e análise técnica detalhada por apenas R$ 49,90? Clique aqui.",
             credits_remaining=credits_left,
+            reports_remaining=reports_left,
             credit_used=credit_used,
             credit_message=credit_message,
             plan=plan,
@@ -139,7 +175,23 @@ async def analyze_endpoint(
         )
 
         # 7. Salvar log no banco (não é mais fire-and-forget, precisamos do ID para o PDF)
-        analysis_id = await save_analysis_log(client, user_id, analysis_response.model_dump(), is_ia, authorization)
+        t_persist = perf_counter()
+        analysis_id = await save_analysis_log(
+            client, user_id, analysis_response.model_dump(), is_ia, authorization
+        )
+        timing_ms["persist"] = (perf_counter() - t_persist) * 1000
         analysis_response.analysis_id = analysis_id
+
+    timing_ms["total"] = (perf_counter() - t_total_start) * 1000
+    logger.info(
+        "perf.analyze total_ms=%.2f auth_ms=%.2f sub_ms=%.2f read_ms=%.2f forense_ms=%.2f crew_ms=%.2f persist_ms=%.2f",
+        timing_ms.get("total", 0.0),
+        timing_ms.get("auth", 0.0),
+        timing_ms.get("subscription", 0.0),
+        timing_ms.get("file_read", 0.0),
+        timing_ms.get("forensic", 0.0),
+        timing_ms.get("crew", 0.0),
+        timing_ms.get("persist", 0.0),
+    )
 
     return analysis_response

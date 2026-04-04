@@ -2,6 +2,7 @@ from fastapi import FastAPI
 from contextlib import asynccontextmanager
 from .services.ml_service import init_ml_model
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.middleware.base import BaseHTTPMiddleware
 from slowapi.errors import RateLimitExceeded
 from slowapi import _rate_limit_exceeded_handler
 from .core.config import settings
@@ -42,6 +43,18 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# Configuração de Headers de Segurança (HSTS, Anti-Sniffing, Anti-Clickjacking)
+class SecurityHeadersMiddleware(BaseHTTPMiddleware):
+    async def dispatch(self, request, call_next):
+        response = await call_next(request)
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+        response.headers["X-XSS-Protection"] = "1; mode=block"
+        return response
+
+app.add_middleware(SecurityHeadersMiddleware)
+
 # Inclusão das rotas adicionais da API
 app.include_router(analysis_router, prefix="/analysis", tags=["Análise"])
 app.include_router(report_router, prefix="/report", tags=["Relatórios"])
@@ -56,3 +69,5 @@ async def root() -> dict[str, str]:
     return {
         "message": "Bem-vindo ao Detector de IA Forense! Use /docs para ver a API."
     }
+
+# Fim do arquivo (Comentário injetado para forçar Hot Reload do Uvicorn - Sprint 6)

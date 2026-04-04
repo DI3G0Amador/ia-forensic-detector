@@ -1,20 +1,93 @@
+import { useState } from 'react'
+import { motion, type Variants } from 'framer-motion'
 import type { AnalysisResponse } from '@/types/analysis'
-import { ShieldAlert, ShieldCheck, HelpCircle, Zap, Activity, BarChart3, Maximize, Info } from 'lucide-react'
+import { ShieldAlert, ShieldCheck, HelpCircle, Zap, Activity, BarChart3, Maximize, Info, Scissors, FileDown, Lock } from 'lucide-react'
+import { DownloadModal } from './download-modal'
 
 interface ResultCardProps {
   result: AnalysisResponse
   previewUrl: string
 }
 
-function getClassificationStyle(classification: string) {
-  switch (classification) {
-    case 'Provável IA':
-      return { badge: 'badge-ia', color: 'var(--color-danger)', icon: ShieldAlert, label: 'Provável IA' }
-    case 'Provável real':
-      return { badge: 'badge-real', color: 'var(--color-success)', icon: ShieldCheck, label: 'Provável Real' }
-    default:
-      return { badge: 'badge-incerto', color: 'var(--color-warning)', icon: HelpCircle, label: 'Incerto' }
+type AgentDirection = 'ia' | 'real' | 'neutral'
+
+function getAgentDirection(score: number): AgentDirection {
+  if (score > 0.55) return 'ia'
+  if (score < 0.45) return 'real'
+  return 'neutral'
+}
+
+function getAgentWeight(agentName: string): { label: 'Alto' | 'Médio' | 'Contextual'; score: number } {
+  const n = agentName.toLowerCase()
+  if (n.includes('manager')) return { label: 'Alto', score: 3 }
+  if (n.includes('vit') || n.includes('ela')) return { label: 'Alto', score: 3 }
+  if (n.includes('noise') || n.includes('fft')) return { label: 'Médio', score: 2 }
+  return { label: 'Contextual', score: 1 }
+}
+
+function getSignalText(direction: AgentDirection, isCloningAgent: boolean): string {
+  if (isCloningAgent) {
+    if (direction === 'ia') return 'Sinal: edição detectada'
+    if (direction === 'real') return 'Sinal: sem edição detectada'
+    return 'Sinal: inconclusivo'
   }
+
+  if (direction === 'ia') return 'Sinal: pró-IA'
+  if (direction === 'real') return 'Sinal: pró-real'
+  return 'Sinal: inconclusivo'
+}
+
+function getAgentDescription(name: string) {
+  const n = name.toLowerCase()
+  if (n.includes('manager')) return 'Avalia a coesão geral dos dados antes da investigação profunda.'
+  if (n.includes('metadata')) return 'Inspeciona assinaturas ocultas e C2PA de softwares de IA.'
+  if (n.includes('vit')) return 'Rede neural calibrada para reconhecer padrões artificiais invisíveis.'
+  if (n.includes('ela')) return 'Detecta inconsistências microscópicas no nível de compressão JPEG.'
+  if (n.includes('cloning') || n.includes('copy')) return 'Rastreia vetores geométricos para achar áreas recortadas e coladas.'
+  if (n.includes('anatomy') || n.includes('facial') || n.includes('biometric')) return 'Analisa pupilas, íris e anatomia facial em busca de distorções biológicas.'
+  if (n.includes('noise') || n.includes('fft')) return 'Analisa a granulação do silício do sensor e refração da luz.'
+  return 'Especialista em detecção de manipulação.'
+}
+
+function getDecisiveReason(result: AnalysisResponse): string {
+  if (result.absolute_trigger === 'immunity') return 'Selo de autenticidade de hardware detectado (prova absoluta de foto real).'
+  if (result.absolute_trigger === 'cmfd') return 'Clonagem/edição detectada por análise geométrica de pixels (prova absoluta de edição).'
+  if (result.absolute_trigger === 'anatomy') return 'Aberração biométrica severa detectada (prova absoluta de geração por IA).'
+  if (result.fake_score >= 0.55) return `Score final acima do limiar técnico de IA (${result.fake_score.toFixed(3)} >= 0.55).`
+  if (result.fake_score <= 0.42) return `Score final abaixo do limiar técnico de real (${result.fake_score.toFixed(3)} <= 0.42).`
+  return `Score final em zona cinza (${result.fake_score.toFixed(3)}), com decisão por combinação ponderada dos sinais.`
+}
+
+function getClassificationStyle(classification: string, absoluteTrigger?: string | null) {
+  if (!classification) {
+    return { badge: 'badge-incerto', color: 'var(--color-warning)', icon: HelpCircle, label: 'Incerto' }
+  }
+  
+  // Caso de Prova Absoluta (Sprint 9)
+  if (absoluteTrigger) {
+    let label = classification
+    if (absoluteTrigger === 'immunity') label = '🛡️ Real (Autenticidade de Hardware)'
+    if (absoluteTrigger === 'anatomy') label = '🧬 IA (Aberrações Biológicas)'
+    if (absoluteTrigger === 'cmfd') label = '✂️ IA (Clonagem/Photoshop Detectado)'
+    
+    return { 
+      badge: 'badge-absolute', 
+      color: absoluteTrigger === 'immunity' ? 'var(--color-success)' : 'var(--color-danger)', 
+      icon: absoluteTrigger === 'immunity' ? ShieldCheck : ShieldAlert, 
+      label 
+    }
+  }
+
+  if (classification.includes('Photoshop') || classification.includes('Manipulação')) {
+    return { badge: 'badge-ia', color: 'var(--color-danger)', icon: Scissors, label: classification }
+  }
+  if (classification.includes('IA')) {
+    return { badge: 'badge-ia', color: 'var(--color-danger)', icon: ShieldAlert, label: classification }
+  }
+  if (classification.includes('real')) {
+    return { badge: 'badge-real', color: 'var(--color-success)', icon: ShieldCheck, label: classification }
+  }
+  return { badge: 'badge-incerto', color: 'var(--color-warning)', icon: HelpCircle, label: classification || 'Incerto' }
 }
 
 /** Tooltip educacional inline */
@@ -27,10 +100,51 @@ function Tooltip({ text }: { text: string }) {
   )
 }
 
+const containerVariants: Variants = {
+  hidden: { opacity: 0 },
+  visible: {
+    opacity: 1,
+    transition: {
+      staggerChildren: 0.1
+    }
+  }
+}
+
+const itemVariants: Variants = {
+  hidden: { opacity: 0, y: 20 },
+  visible: { opacity: 1, y: 0, transition: { type: "spring", stiffness: 300, damping: 25 } }
+}
+
 export function ResultCard({ result, previewUrl }: ResultCardProps) {
-  const style = getClassificationStyle(result.classification)
+  const [isDownloadModalOpen, setIsDownloadModalOpen] = useState(false)
+  const style = getClassificationStyle(result.classification, result.absolute_trigger)
   const Icon = style.icon
   const percentage = result.ia_probability_percent
+  const reports = result.agent_reports ?? []
+  const signals = reports.map((agent) => {
+    const isCloningAgent = agent.agent_name.includes('Cloning') || agent.agent_name.includes('CMFD')
+    const direction = getAgentDirection(agent.score)
+    const weight = getAgentWeight(agent.agent_name)
+    return { agent, isCloningAgent, direction, weight }
+  })
+
+  const summary = signals.reduce(
+    (acc, item) => {
+      if (item.direction === 'ia') {
+        acc.ia += 1
+        acc.iaWeight += item.weight.score
+      } else if (item.direction === 'real') {
+        acc.real += 1
+        acc.realWeight += item.weight.score
+      } else {
+        acc.neutral += 1
+      }
+      return acc
+    },
+    { ia: 0, real: 0, neutral: 0, iaWeight: 0, realWeight: 0 },
+  )
+
+  const mixedSignals = summary.ia > 0 && summary.real > 0
 
   // SVG gauge variables
   const radius = 70
@@ -62,18 +176,44 @@ export function ResultCard({ result, previewUrl }: ResultCardProps) {
       icon: ShieldCheck,
       tooltip: 'Confiança do Modelo ViT — Inferência profunda da rede neural vision transformer calibrada especificamente para este sistema. Representa a confiança bruta do modelo na classificação.',
     },
-    {
-      label: 'Dimensões',
-      value: result.received_size,
-      icon: Maximize,
-      tooltip: 'Tamanho original da imagem em pixels (Largura × Altura). Imagens de IA costumam ter resoluções padronizadas (512×512, 1024×1024, etc.).',
-    },
   ]
 
+  // Métricas Adicionais (Sprint 8-10)
+  if (result.anatomy_score !== undefined) {
+    metrics.push({
+      label: 'Bioscore',
+      value: result.anatomy_score.toFixed(2),
+      icon: Activity,
+      tooltip: 'Biometria Ocular — Detecta assimetrias pupilares e distorções anatômicas. Scores elevados indicam alucinações biológicas típicas de IAs generativas.',
+    })
+  }
+
+  if (result.cmfd_features !== undefined && result.cmfd_features > 0) {
+    metrics.push({
+      label: 'Copypaste',
+      value: result.cmfd_features.toString(),
+      icon: Scissors,
+      tooltip: 'Copy-Move Forgery Detection — Identifica blocos de pixels clonados. Um valor maior que zero é prova matemática de edição por carimbo ou recorte.',
+    })
+  }
+
+  // Dimensões sempre no final
+  metrics.push({
+    label: 'Dimensões',
+    value: result.received_size,
+    icon: Maximize,
+    tooltip: 'Tamanho original da imagem em pixels (Largura × Altura). Imagens de IA costumam ter resoluções padronizadas (512×512, 1024×1024, etc.).',
+  })
+
   return (
-    <div className="space-y-6">
+    <motion.div
+      className="space-y-6"
+      variants={containerVariants}
+      initial="hidden"
+      animate="visible"
+    >
       {/* Principal: Gauge + Badge */}
-      <div className="card p-8">
+      <motion.div variants={itemVariants} className="card p-8">
         <div className="flex flex-col md:flex-row items-center gap-8">
           {/* Gauge circular */}
           <div className="relative shrink-0">
@@ -131,18 +271,18 @@ export function ResultCard({ result, previewUrl }: ResultCardProps) {
               style={{
                 background: result.credit_used ? 'var(--color-warning-glow)' : 'var(--color-success-glow)',
                 color: result.credit_used ? 'var(--color-warning)' : 'var(--color-success)',
-                border: `1px solid ${result.credit_used ? 'rgba(245,158,11,0.2)' : 'rgba(16,185,129,0.2)'}`,
+                border: `1px solid ${result.credit_used ? 'rgba(245,158,11,0.2)' : 'rgba(0,180,255,0.2)'}`,
               }}
             >
               {result.credit_message} — {result.credits_remaining} créditos restantes
             </div>
           </div>
         </div>
-      </div>
+      </motion.div>
 
       {/* Imagens lado a lado: Original vs ELA Heatmap */}
       {result.ela_heatmap_full && (
-        <div className="card p-6">
+        <motion.div variants={itemVariants} className="card p-6">
           <h3 className="text-sm font-semibold mb-4 flex items-center gap-2" style={{ color: 'var(--color-text-secondary)' }}>
             Comparação Visual
             <Tooltip text="A imagem original é comparada com o Heatmap ELA. Áreas com cores quentes (vermelho/amarelo) no heatmap indicam regiões com compressão inconsistente — possível edição ou geração por IA." />
@@ -175,11 +315,11 @@ export function ResultCard({ result, previewUrl }: ResultCardProps) {
               </div>
             </div>
           </div>
-        </div>
+        </motion.div>
       )}
 
       {/* Métricas técnicas com tooltips */}
-      <div className="card p-6">
+      <motion.div variants={itemVariants} className="card p-6">
         <h3 className="text-sm font-semibold mb-4 flex items-center gap-2" style={{ color: 'var(--color-text-secondary)' }}>
           Métricas Técnicas Forenses
           <Tooltip text="Cada métrica analisa um aspecto diferente da imagem. Passe o mouse sobre o ícone ℹ de cada métrica para entender o que ela significa." />
@@ -200,10 +340,10 @@ export function ResultCard({ result, previewUrl }: ResultCardProps) {
             </div>
           ))}
         </div>
-      </div>
+      </motion.div>
 
       {/* Fake Score detalhado */}
-      <div className="card p-5">
+      <motion.div variants={itemVariants} className="card p-5">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
             <span className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--color-text-muted)' }}>
@@ -233,36 +373,78 @@ export function ResultCard({ result, previewUrl }: ResultCardProps) {
           <span className="text-[0.6rem]" style={{ color: 'var(--color-warning)' }}>Incerto</span>
           <span className="text-[0.6rem]" style={{ color: 'var(--color-danger)' }}>IA</span>
         </div>
-      </div>
+      </motion.div>
 
       {/* Avaliação Multi-Agentes (Freemium: Mostramos apenas os votos, escondemos as explicações) */}
-      {result.agent_reports && result.agent_reports.length > 0 && (
-        <div className="card p-6 border border-[var(--color-accent)]/20 relative overflow-hidden">
-          <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-violet-500 to-indigo-500" />
+      {reports.length > 0 && (
+        <motion.div variants={itemVariants} className="card p-6 relative">
           <h3 className="text-sm font-semibold mb-4 flex items-center gap-2" style={{ color: 'var(--color-text-primary)' }}>
-            <span className="text-lg">🤖</span> Júri de Inteligência Artificial
+            <span className="text-lg">🤖</span> Agentes de Inteligência Artificial
             <Tooltip text="Nosso sistema de agentes especializados avaliou sua imagem independentemente. Compre o laudo premium para ler os pareceres técnicos completos de cada um." />
           </h3>
+
+          <div className="rounded-xl border p-4 mb-4 motion-safe:transition-transform motion-safe:duration-300" style={{
+            background: 'linear-gradient(145deg, rgba(59,130,246,0.08) 0%, rgba(15,23,42,0.45) 100%)',
+            borderColor: 'rgba(59,130,246,0.25)',
+            backdropFilter: 'blur(10px)',
+            willChange: 'transform',
+          }}>
+            <p className="text-xs font-semibold uppercase tracking-wider mb-2" style={{ color: 'var(--color-accent)' }}>
+              Como interpretar (linguagem simples)
+            </p>
+            <p className="text-xs leading-relaxed mb-3" style={{ color: 'var(--color-text-secondary)' }}>
+              Os agentes abaixo mostram sinais parciais. O veredito final usa pesos diferentes entre os testes e regras de prioridade.
+              Por isso, podem existir sinais mistos sem contradição técnica.
+            </p>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-2 text-xs">
+              <div className="rounded-md px-3 py-2" style={{ background: 'rgba(244,63,94,0.08)', border: '1px solid rgba(244,63,94,0.2)' }}>
+                <span style={{ color: 'var(--color-danger)' }}>Pró-IA:</span> {summary.ia}
+              </div>
+              <div className="rounded-md px-3 py-2" style={{ background: 'rgba(0,180,255,0.08)', border: '1px solid rgba(0,180,255,0.2)' }}>
+                <span style={{ color: 'var(--color-success)' }}>Pró-real:</span> {summary.real}
+              </div>
+              <div className="rounded-md px-3 py-2" style={{ background: 'rgba(245,158,11,0.08)', border: '1px solid rgba(245,158,11,0.2)' }}>
+                <span style={{ color: 'var(--color-warning)' }}>Inconclusivos:</span> {summary.neutral}
+              </div>
+            </div>
+            <p className="text-[0.72rem] mt-3" style={{ color: 'var(--color-text-muted)' }}>
+              Fator decisivo: {getDecisiveReason(result)}
+            </p>
+            {mixedSignals && (
+              <p className="text-[0.72rem] mt-1" style={{ color: 'var(--color-text-muted)' }}>
+                Existem sinais mistos nesta imagem. O sistema priorizou os sinais de maior peso para chegar ao resultado final.
+              </p>
+            )}
+          </div>
           
           <div className="space-y-3">
-            {result.agent_reports.map((agent, i) => {
-              const isAi = agent.score > 0.55;
-              const isReal = agent.score < 0.45;
+            {signals.map(({ agent, isCloningAgent, direction, weight }, i) => {
+              const isAi = direction === 'ia'
+              const isReal = direction === 'real'
+              const signalText = getSignalText(direction, isCloningAgent)
               
               return (
-                <div key={i} className="flex items-center justify-between p-3 rounded-md bg-[var(--color-bg-primary)] border border-[var(--color-border-subtle)]">
-                  <div className="flex items-center gap-3">
-                    <div className={`w-2 h-2 rounded-full ${isAi ? 'bg-[var(--color-danger)]' : isReal ? 'bg-[var(--color-success)]' : 'bg-[var(--color-warning)]'}`} />
-                    <span className="text-sm font-medium">{agent.agent_name}</span>
+                <div key={i} className="flex items-start justify-between p-3 rounded-md bg-[var(--color-bg-primary)] border border-[var(--color-border-subtle)]">
+                  <div className="flex flex-col gap-1 pr-4">
+                    <div className="flex items-center gap-3">
+                      <div className={`w-2 h-2 shrink-0 rounded-full mt-0.5 ${isAi ? 'bg-[var(--color-danger)]' : isReal ? 'bg-[var(--color-success)]' : 'bg-[var(--color-warning)]'}`} />
+                      <span className="text-sm font-semibold">{agent.agent_name}</span>
+                    </div>
+                    <span className="text-[0.65rem] md:text-xs text-[var(--color-text-muted)] ml-5 leading-snug">
+                      {getAgentDescription(agent.agent_name)}
+                    </span>
                   </div>
                   
-                  <div className="flex items-center gap-4">
+                  <div className="flex items-center gap-4 shrink-0 mt-0.5">
                     <div className="flex flex-col items-end">
                       <span className="text-xs font-semibold" style={{ color: isAi ? 'var(--color-danger)' : isReal ? 'var(--color-success)' : 'var(--color-warning)' }}>
-                        {isAi ? 'Voto: IA' : isReal ? 'Voto: Real' : 'Voto: Incerto'}
+                        {signalText}
                       </span>
                       <span className="text-[0.65rem] text-[var(--color-text-muted)]">
-                        Confiança: {agent.confidence}%
+                        Peso no veredito: {weight.label}
+                      </span>
+                      <span className="text-[0.65rem] text-[var(--color-text-muted)]">
+                        Confiança interna: {agent.confidence}%
                       </span>
                     </div>
                   </div>
@@ -273,27 +455,54 @@ export function ResultCard({ result, previewUrl }: ResultCardProps) {
           
           {/* Supervisor Summary (Veredito Oculto) */}
           {result.supervisor_confidence && (
-            <div className="mt-5 p-3 rounded-lg bg-indigo-500/10 border border-indigo-500/20 flex flex-col items-center text-center">
-              <span className="text-xs uppercase tracking-wider font-semibold text-indigo-400 mb-1">Veredito do Agente Supervisor</span>
+            <div className="mt-5 p-3 rounded-lg flex flex-col items-center text-center" style={{ background: 'var(--color-accent-glow)', border: '1px solid var(--color-accent-strong)' }}>
+              <span className="text-xs uppercase tracking-wider font-semibold mb-1" style={{ color: 'var(--color-accent)' }}>Veredito do Agente Supervisor</span>
               <span className="text-sm text-[var(--color-text-secondary)]">
                 Síntese final processada com {result.supervisor_confidence}% de confiança.
               </span>
+              <span className="text-[0.7rem] mt-1 text-[var(--color-text-muted)]">
+                Esta é a confiança da síntese textual do supervisor, não substitui o score matemático final.
+              </span>
             </div>
           )}
-        </div>
+        </motion.div>
+      )}
+
+      {/* Alerta de Outliers (Sprint 10) */}
+      {result.disqualified_tests && result.disqualified_tests.length > 0 && (
+        <motion.div variants={itemVariants} className="card p-4 border-l-4 border-amber-500 bg-amber-500/5">
+          <div className="flex items-start gap-3">
+            <Info className="w-5 h-5 text-amber-500 shrink-0 mt-0.5" />
+            <div>
+              <h4 className="text-xs font-bold uppercase tracking-wider text-amber-500 mb-1">Evidências Desqualificadas (Outliers)</h4>
+              <p className="text-[0.7rem] text-[var(--color-text-secondary)] leading-relaxed">
+                Os seguintes testes foram matematicamente ignorados nesta análise por apresentarem resultados anômalos que divergem do consenso majoritário das provas fundamentais:
+              </p>
+              <ul className="mt-2 space-y-1">
+                {result.disqualified_tests.map((test, i) => (
+                  <li key={i} className="text-[0.65rem] font-mono text-amber-600 flex items-center gap-2">
+                    <span className="w-1 h-1 rounded-full bg-amber-500" />
+                    {test}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        </motion.div>
       )}
 
       {/* Freemium Upsell CTA Fortalecido */}
-      <div
+      <motion.div
+        variants={itemVariants}
         className="card p-6 text-center shadow-lg relative overflow-hidden"
         style={{
-          background: 'linear-gradient(135deg, rgba(139,92,246,0.1) 0%, rgba(59,130,246,0.1) 100%)',
-          borderColor: 'rgba(139,92,246,0.3)',
+          background: 'linear-gradient(135deg, rgba(201,168,76,0.1) 0%, rgba(10,10,10,0.9) 100%)',
+          borderColor: 'var(--color-accent-strong)',
         }}
       >
-        <div className="absolute -top-10 -right-10 w-32 h-32 bg-purple-500/20 rounded-full blur-3xl mix-blend-screen" />
+        <div className="absolute -top-10 -right-10 w-32 h-32 rounded-full blur-3xl mix-blend-screen" style={{ background: 'var(--color-accent-glow)' }} />
         
-        <h4 className="text-lg font-bold mb-2 bg-gradient-to-r from-violet-400 to-indigo-400 bg-clip-text text-transparent">
+        <h4 className="text-lg font-bold mb-2 text-transparent bg-clip-text" style={{ backgroundImage: 'var(--gradient-accent)' }}>
           Desbloqueie o Laudo Forense Completo
         </h4>
         <p className="text-sm leading-relaxed mb-5 max-w-lg mx-auto" style={{ color: 'var(--color-text-secondary)' }}>
@@ -302,67 +511,31 @@ export function ResultCard({ result, previewUrl }: ResultCardProps) {
         </p>
         
         <button 
-          onClick={async () => {
-            if (!result.analysis_id) return;
-            
-            // Lógica de Bloqueio Freemium (Sprint 6)
-            if (result.plan === 'free' || !result.plan) {
-              const confirmPay = window.confirm(
-                "Este é um Laudo Premium detalhado.\n\n" + 
-                "Deseja gerar um PIX de R$ 49,90 para desbloquear este documento agora?"
-              );
-              if (!confirmPay) return;
-              
-              try {
-                const token = localStorage.getItem('token');
-                const payRes = await fetch(`http://127.0.0.1:8000/payments/buy-report/${result.analysis_id}`, {
-                  method: 'POST',
-                  headers: { 'Authorization': `Bearer ${token}` }
-                });
-                const payData = await payRes.json();
-                
-                if (payData.pix_payload) {
-                  alert("PIX Gerado! Copie o código abaixo e pague no seu banco:\n\n" + payData.pix_payload);
-                  // Em uma implementação real, abriríamos um modal com QR Code e Polling
-                  return;
-                }
-              } catch (err) {
-                alert("Erro ao processar pagamento: " + err);
-                return;
-              }
-            }
-
-            try {
-              const token = localStorage.getItem('token');
-              const res = await fetch(`http://127.0.0.1:8000/report/${result.analysis_id}/download`, {
-                headers: { 'Authorization': `Bearer ${token}` }
-              });
-              
-              if (res.status === 402 || res.status === 403) {
-                alert("Pagamento pendente ou plano insuficiente para baixar este laudo.");
-                return;
-              }
-
-              if (!res.ok) throw new Error('Falha no download. Verifique se o pagamento foi processado.');
-              
-              const blob = await res.blob();
-              const url = window.URL.createObjectURL(blob);
-              const a = document.createElement('a');
-              a.href = url;
-              a.download = `laudo_forense_${result.analysis_id}.pdf`;
-              document.body.appendChild(a);
-              a.click();
-              window.URL.revokeObjectURL(url);
-            } catch (err) {
-              alert('Erro ao baixar laudo: ' + err);
-            }
-          }}
-          className="px-6 py-2.5 rounded-lg text-sm font-bold tracking-wide transition-all shadow-[0_0_15px_rgba(139,92,246,0.5)] hover:shadow-[0_0_25px_rgba(139,92,246,0.7)] hover:-translate-y-0.5 mt-2" 
-          style={{ background: 'linear-gradient(to right, #8b5cf6, #6366f1)', color: '#ffffff' }}
+          onClick={() => setIsDownloadModalOpen(true)}
+          className="btn-primary mt-2 flex items-center justify-center gap-2 mx-auto" 
         >
-          🔒 Baixar Laudo Premium (R$ 49,90)
+          {result.plan === 'pro' || result.plan === 'advanced' || (result.reports_remaining ?? 0) > 0 ? (
+            <>
+              <FileDown className="w-4 h-4" />
+              Baixar Laudo Técnico
+            </>
+          ) : (
+            <>
+              <Lock className="w-4 h-4" />
+              Obter Laudo Premium (R$ 49,90)
+            </>
+          )}
         </button>
-      </div>
-    </div>
+      </motion.div>
+
+      {/* Modal de Download e Pagamento PIX (Sprint 13) */}
+      <DownloadModal 
+        isOpen={isDownloadModalOpen}
+        onClose={() => setIsDownloadModalOpen(false)}
+        analysisId={result.analysis_id || ''}
+        plan={result.plan || 'free'}
+        reportsRemaining={result.reports_remaining || 0}
+      />
+    </motion.div>
   )
 }

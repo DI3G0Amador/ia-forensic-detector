@@ -23,6 +23,8 @@ def init_ml_model():
     Deve ser chamado no evento `lifespan` do FastAPI.
     """
     global ml_pipeline
+    with open("ml_init.log", "a") as f:
+        f.write("INICIANDO INIT_ML_MODEL\n")
     logger.info("Carregando o modelo de Machine Learning (ViT)... ISSO PODE DEMORAR ALGUNS MINUTOS NO 1º BOOT")
     
     try:
@@ -49,9 +51,14 @@ def init_ml_model():
             logger.info(f"Otimização ativada: Carregando modelo em float16 no dispositivo {device}")
 
         ml_pipeline = pipeline(**pipeline_kwargs)
+        with open("ml_init.log", "a") as f:
+            f.write("MODELO CARREGADO COM SUCESSO\n")
         logger.info("Modelo de Machine Learning ViT carregado com sucesso!")
         
     except Exception as e:
+        import traceback
+        with open("ml_init.log", "a") as f:
+            f.write(f"ERRO DE STARTUP ML: {e}\n{traceback.format_exc()}\n")
         logger.error(f"Erro crítico ao carregar o modelo ML: {e}")
         ml_pipeline = None
 

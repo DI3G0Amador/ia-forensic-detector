@@ -7,7 +7,7 @@ e retorna um AgentReport com interpretação do resultado.
 from PIL import Image
 
 from app.schemas.agent_reports import AgentReport
-from app.services.ml_service import ml_pipeline
+from app.services import ml_service
 
 
 def run_vit_analysis(img: Image.Image) -> AgentReport:
@@ -18,7 +18,8 @@ def run_vit_analysis(img: Image.Image) -> AgentReport:
     imagens reais de imagens geradas por IA (Midjourney, DALL-E, SD, etc.).
     """
     try:
-        if ml_pipeline is None:
+        pipeline_instance = ml_service.ml_pipeline
+        if pipeline_instance is None:
             return AgentReport(
                 agent_name="ML ViT Specialist",
                 score=0.5,
@@ -28,7 +29,7 @@ def run_vit_analysis(img: Image.Image) -> AgentReport:
             )
         
         img_rgb = img.convert('RGB')
-        results = ml_pipeline(img_rgb)
+        results = pipeline_instance(img_rgb)
         
         fake_prob = 0.0
         human_prob = 0.0
@@ -88,6 +89,9 @@ def run_vit_analysis(img: Image.Image) -> AgentReport:
         )
         
     except Exception as e:
+        import traceback
+        with open("vit_error.log", "a") as f:
+            f.write(f"VITERRO: {e}\n{traceback.format_exc()}\n")
         return AgentReport(
             agent_name="ML ViT Specialist",
             score=0.5,
