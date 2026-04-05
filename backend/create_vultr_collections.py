@@ -41,7 +41,7 @@ async def init_collections():
             "createRule": None,
             "updateRule": None,
             "deleteRule": None,
-            "schema": [
+            "fields": [
                 {"name": "user", "type": "relation", "required": True, "options": {"collectionId": "_pb_users_auth_", "cascadeDelete": True, "maxSelect": 1}},
                 {"name": "plan_type", "type": "text", "required": False},
                 {"name": "credits_remaining", "type": "number", "required": False},
@@ -64,6 +64,8 @@ async def init_collections():
                 sub_data["viewRule"] = "@request.auth.id = user"
                 res_patch = await client.patch(f'{POCKETBASE_URL}/api/collections/subscriptions', json=sub_data, headers=headers)
                 print("[+] Permissions de 'subscriptions' atualizadas via PATCH:", res_patch.status_code)
+                if res_patch.status_code >= 400:
+                    print("Detalhe erro subscriptions PATCH:", res_patch.text)
         else:
             print("[-] Erro ao criar subscriptions:", res.text)
             
@@ -76,7 +78,7 @@ async def init_collections():
             "createRule": "@request.auth.id != ''",
             "updateRule": None,
             "deleteRule": None,
-            "schema": [
+            "fields": [
                 {"name": "user", "type": "relation", "required": True, "options": {"collectionId": "_pb_users_auth_", "cascadeDelete": True, "maxSelect": 1}},
                 {"name": "asaas_payment_id", "type": "text", "required": False},
                 {"name": "type", "type": "select", "required": False, "options": {"values": ["credits", "plan_upgrade", "subscription_plan", "report", "avulso"]}},
@@ -97,18 +99,21 @@ async def init_collections():
                 pur_data["viewRule"] = "@request.auth.id = user"
                 
                 # Vamos garantir que os options.values do 'type' tenham as opções novas
-                for field in pur_data.get("schema", []):
+                # Em versões antigas pode vir 'schema', nas novas 'fields'
+                fields_key = "fields" if "fields" in pur_data else "schema"
+                
+                for field in pur_data.get(fields_key, []):
                     if field.get("name") == "type":
                         existing_values = set(field.get("options", {}).get("values", []))
                         new_values = {"credits", "plan_upgrade", "subscription_plan", "report", "avulso"}
                         field["options"]["values"] = list(existing_values | new_values)
                 
                 # Identifica campos existentes para não dar replace, só add se faltar
-                existing_field_names = {f["name"] for f in pur_data.get("schema", [])}
+                existing_field_names = {f["name"] for f in pur_data.get(fields_key, [])}
                 if "status" not in existing_field_names:
-                    pur_data["schema"].append({"name": "status", "type": "select", "required": False, "options": {"values": ["pending", "received", "overdue"]}})
+                    pur_data[fields_key].append({"name": "status", "type": "select", "required": False, "options": {"values": ["pending", "received", "overdue"]}})
                 if "asaas_payment_id" not in existing_field_names:
-                    pur_data["schema"].append({"name": "asaas_payment_id", "type": "text", "required": False})
+                    pur_data[fields_key].append({"name": "asaas_payment_id", "type": "text", "required": False})
 
                 res2_patch = await client.patch(f'{POCKETBASE_URL}/api/collections/purchases', json=pur_data, headers=headers)
                 print("[+] Permissions e schema de 'purchases' atualizados via PATCH:", res2_patch.status_code)
