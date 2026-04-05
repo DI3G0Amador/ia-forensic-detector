@@ -213,17 +213,26 @@ async def get_user_analyses(client: AsyncClient, user_id: str) -> list[dict]:
     """Busca o histórico de análises do usuário via admin token."""
     try:
         admin_token = await _get_admin_token(client)
+        url = f"{POCKETBASE_URL}/api/collections/analyses/records"
+        params = {
+            "filter": f'user="{user_id}"',
+            "sort": "-created",
+            "perPage": 50,
+        }
+        logger.info(f"[HISTORY] Buscando analyses para user={user_id} em {url}")
         response = await client.get(
-            f"{POCKETBASE_URL}/api/collections/analyses/records",
-            params={
-                "filter": f'user="{user_id}"',
-                "sort": "-created",
-                "perPage": 50,
-            },
+            url,
+            params=params,
             headers={"Authorization": admin_token},
         )
+        logger.info(f"[HISTORY] PocketBase respondeu status={response.status_code}")
         response.raise_for_status()
-        return response.json().get("items", [])
+        data = response.json()
+        items = data.get("items", [])
+        logger.info(f"[HISTORY] Encontrados {len(items)} registros para user={user_id}")
+        return items
     except Exception as e:
-        logger.error(f"Erro ao buscar histórico de análises: {e}")
+        logger.error(f"[HISTORY] ERRO ao buscar histórico de análises: {e}")
+        import traceback
+        logger.error(traceback.format_exc())
         return []
