@@ -38,6 +38,9 @@ export function HistoryPage() {
         }
         const result = await pb.collection('analyses').getList<AnalysisRecord>(1, 50, {
           sort: '-created',
+          headers: {
+            'Authorization': `Bearer ${token}`
+          }
         })
         setRecords(result.items)
       } catch (err) {
