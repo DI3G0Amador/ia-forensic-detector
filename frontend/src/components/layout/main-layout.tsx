@@ -1,7 +1,7 @@
 import { Outlet, NavLink, useNavigate, useLocation } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useAuthStore } from '@/stores/auth-store'
-import { BarChart3, Search, History, LogOut, WalletCards } from 'lucide-react'
+import { BarChart3, Search, History, LogOut, WalletCards, Mail, Instagram } from 'lucide-react'
 
 const navItems = [
   { to: '/dashboard', label: 'Dashboard', icon: BarChart3 },
@@ -128,6 +128,41 @@ export function MainLayout() {
           </motion.div>
         </AnimatePresence>
       </main>
+
+      {/* Footer */}
+      <footer
+        className="border-t py-6 mt-auto"
+        style={{
+          borderColor: 'var(--color-border-default)',
+          background: 'rgba(6, 10, 20, 0.6)',
+        }}
+      >
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-3">
+          <p className="text-xs" style={{ color: 'var(--color-text-muted)' }}>
+            © {new Date().getFullYear()} Explor<span style={{ color: 'var(--color-accent)' }}>AI</span> Forense. Todos os direitos reservados.
+          </p>
+          <div className="flex items-center gap-5">
+            <a
+              href="mailto:explorai.contato@gmail.com"
+              className="flex items-center gap-1.5 text-xs transition-colors hover:opacity-80"
+              style={{ color: 'var(--color-text-secondary)' }}
+            >
+              <Mail className="w-3.5 h-3.5" />
+              explorai.contato@gmail.com
+            </a>
+            <a
+              href="https://instagram.com/_explor.ia"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center gap-1.5 text-xs transition-colors hover:opacity-80"
+              style={{ color: 'var(--color-text-secondary)' }}
+            >
+              <Instagram className="w-3.5 h-3.5" />
+              @_explor.ia
+            </a>
+          </div>
+        </div>
+      </footer>
     </div>
   )
 }
