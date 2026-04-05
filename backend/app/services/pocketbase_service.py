@@ -209,20 +209,20 @@ async def save_analysis_log(
 
 
 async def get_user_analyses(client: AsyncClient, user_id: str) -> list[dict]:
-    """Busca o histórico de análises do usuário via admin token com filtro server-side."""
+    """Busca o histórico de análises do usuário via admin token."""
     try:
         admin_token = await _get_admin_token(client)
+        # GET simples sem nenhum query param (evita bug do PocketBase v0.23)
         response = await client.get(
             f"{POCKETBASE_URL}/api/collections/analyses/records",
-            params={
-                "filter": f'user="{user_id}"',
-                "sort": "-created",
-                "perPage": 50,
-            },
             headers={"Authorization": admin_token},
         )
         response.raise_for_status()
-        return response.json().get("items", [])
+        all_items = response.json().get("items", [])
+        # Filtra por user e ordena por data no Python
+        user_items = [i for i in all_items if i.get("user") == user_id]
+        user_items.sort(key=lambda x: x.get("created", ""), reverse=True)
+        return user_items
     except Exception as e:
         logger.error(f"[HISTORY] Erro: {e}")
         return []
