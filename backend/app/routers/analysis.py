@@ -14,6 +14,7 @@ from ..services.pocketbase_service import (
     get_or_create_subscription,
     deduct_credit,
     save_analysis_log,
+    get_user_analyses,
 )
 
 # Sprint 1: Sistema Multi-Agentes CrewAI
@@ -48,6 +49,21 @@ async def get_credits(credentials: HTTPAuthorizationCredentials = Depends(securi
                 "reports_left": reports_left,
                 "plan": plan,
             }
+        except HTTPException:
+            raise
+        except Exception as e:
+            raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.get("/history")
+async def get_history(credentials: HTTPAuthorizationCredentials = Depends(security)):
+    """Retorna o histórico de análises do usuário autenticado."""
+    authorization = f"Bearer {credentials.credentials}"
+    async with AsyncClient(timeout=10.0) as client:
+        try:
+            user_id = await authenticate_user(client, authorization)
+            items = await get_user_analyses(client, user_id)
+            return {"items": items, "totalItems": len(items)}
         except HTTPException:
             raise
         except Exception as e:

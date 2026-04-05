@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import pb from '@/lib/pocketbase'
+import api from '@/lib/axios'
 import { useAuthStore } from '@/stores/auth-store'
 import { ShieldAlert, ShieldCheck, HelpCircle, Clock, Filter, ChevronDown, ChevronUp, Scissors } from 'lucide-react'
 import { ResultCard } from '@/components/result-card'
@@ -26,23 +26,15 @@ export function HistoryPage() {
   const [loading, setLoading] = useState(true)
   const [filter, setFilter] = useState<FilterType>('all')
   const [expandedId, setExpandedId] = useState<string | null>(null)
-  const { token, user } = useAuthStore()
+  const { isAuthenticated } = useAuthStore()
 
   useEffect(() => {
     async function fetchHistory() {
-      if (!token || !user) return
+      if (!isAuthenticated) return
       try {
-        // O pb.authStore é restaurado automaticamente pelo restoreSession do auth-store
-        if (!pb.authStore.isValid) {
-          pb.authStore.save(token, { id: user.id, email: user.email, name: user.name, collectionId: '_pb_users_auth_', collectionName: 'users' } as any)
-        }
-        const result = await pb.collection('analyses').getList<AnalysisRecord>(1, 50, {
-          sort: '-created',
-          headers: {
-            'Authorization': `Bearer ${token}`
-          }
-        })
-        setRecords(result.items)
+        // Busca o histórico via FastAPI (que usa admin token internamente)
+        const response = await api.get('/analysis/history')
+        setRecords(response.data.items || [])
       } catch (err) {
         console.error('Erro ao buscar histórico:', err)
       } finally {
@@ -50,7 +42,7 @@ export function HistoryPage() {
       }
     }
     fetchHistory()
-  }, [token, user])
+  }, [isAuthenticated])
 
   const filteredRecords = records.filter((r) => {
     if (filter === 'all') return true

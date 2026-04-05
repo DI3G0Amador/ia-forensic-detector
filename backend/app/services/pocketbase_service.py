@@ -207,3 +207,23 @@ async def save_analysis_log(
     except Exception as e:
         logger.error(f"Falha ao salvar log de análise no PocketBase: {e}")
         return None
+
+
+async def get_user_analyses(client: AsyncClient, user_id: str) -> list[dict]:
+    """Busca o histórico de análises do usuário via admin token."""
+    try:
+        admin_token = await _get_admin_token(client)
+        response = await client.get(
+            f"{POCKETBASE_URL}/api/collections/analyses/records",
+            params={
+                "filter": f'user="{user_id}"',
+                "sort": "-created",
+                "perPage": 50,
+            },
+            headers={"Authorization": admin_token},
+        )
+        response.raise_for_status()
+        return response.json().get("items", [])
+    except Exception as e:
+        logger.error(f"Erro ao buscar histórico de análises: {e}")
+        return []
