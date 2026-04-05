@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Loader2, QrCode, Copy, BadgeInfo, X, ShieldAlert } from 'lucide-react'
+import { Loader2, QrCode, Copy, BadgeInfo, X, ShieldAlert, CreditCard, Calendar, Ban, ChevronDown, ChevronUp, Receipt } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
 import api from '@/lib/axios'
 import { formatCpfCnpj, isValidCpfCnpj, normalizeCpfCnpj } from '@/lib/cpf-cnpj'
@@ -40,6 +40,9 @@ interface BillingMeResponse {
   instagram_left: number
   videos_left: number
   expires_at?: string | null
+  payment_method?: string
+  next_billing_date?: string | null
+  next_billing_amount?: number
 }
 
 interface CheckoutResponse {
@@ -49,12 +52,35 @@ interface CheckoutResponse {
   amount: number
 }
 
+interface PurchaseRecord {
+  id: string
+  type: string
+  amount: number
+  status: string
+  target_id: string
+  created: string
+}
+
+const TYPE_LABELS: Record<string, string> = {
+  credit_pack: 'Pacote de Créditos',
+  subscription_plan: 'Assinatura',
+  premium_report: 'Relatório Premium',
+}
+
+const STATUS_STYLES: Record<string, { bg: string; color: string; label: string }> = {
+  paid: { bg: 'rgba(52, 211, 153, 0.1)', color: 'var(--color-success)', label: 'Pago' },
+  pending: { bg: 'rgba(251, 191, 36, 0.1)', color: 'var(--color-warning)', label: 'Pendente' },
+  expired: { bg: 'rgba(244, 63, 94, 0.1)', color: 'var(--color-danger)', label: 'Expirado' },
+}
+
 export function BillingPage() {
   const queryClient = useQueryClient()
   const [checkout, setCheckout] = useState<CheckoutResponse | null>(null)
   const [copied, setCopied] = useState(false)
   const [reconcileMessage, setReconcileMessage] = useState<string | null>(null)
   const [cpfCnpj, setCpfCnpj] = useState('')
+  const [showCancelModal, setShowCancelModal] = useState(false)
+  const [showHistory, setShowHistory] = useState(false)
 
   const catalogQuery = useQuery({
     queryKey: ['billing-catalog'],
@@ -72,6 +98,15 @@ export function BillingPage() {
       return res.data
     },
     staleTime: 1000 * 30,
+  })
+
+  const historyQuery = useQuery({
+    queryKey: ['billing-history'],
+    queryFn: async () => {
+      const res = await api.get<{ items: PurchaseRecord[] }>('/payments/history')
+      return res.data.items
+    },
+    enabled: showHistory,
   })
 
   const subscribeMutation = useMutation({
@@ -98,6 +133,18 @@ export function BillingPage() {
     onSuccess: (data) => setCheckout(data),
   })
 
+  const cancelMutation = useMutation({
+    mutationFn: async () => {
+      const res = await api.post('/payments/cancel')
+      return res.data
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['billing-me'] })
+      queryClient.invalidateQueries({ queryKey: ['credits'] })
+      setShowCancelModal(false)
+    },
+  })
+
   const checkPaymentMutation = useMutation({
     mutationFn: async () => {
       const res = await api.post<{ pending_total: number; checked: number; processed: number; errors: string[] }>('/payments/reconcile-pending')
@@ -106,6 +153,7 @@ export function BillingPage() {
     onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ['billing-me'] })
       queryClient.invalidateQueries({ queryKey: ['credits'] })
+      queryClient.invalidateQueries({ queryKey: ['billing-history'] })
       if (data.processed > 0) {
         setReconcileMessage(`Pagamento confirmado. ${data.processed} compra(s) processada(s).`)
       } else {
@@ -117,9 +165,11 @@ export function BillingPage() {
   const plans = catalogQuery.data?.plans ?? []
   const packs = catalogQuery.data?.packs ?? []
   const currentPlan = meQuery.data?.plan ?? 'free'
+  const isPaidPlan = currentPlan !== 'free'
   const actionError =
     (subscribeMutation.error as Error | null)?.message ||
     (buyPackMutation.error as Error | null)?.message ||
+    (cancelMutation.error as Error | null)?.message ||
     null
 
   const planOrder: PlanId[] = ['free', 'basic', 'advanced', 'pro']
@@ -135,6 +185,15 @@ export function BillingPage() {
     setTimeout(() => setCopied(false), 2000)
   }
 
+  const formatDate = (dateStr: string | null | undefined) => {
+    if (!dateStr) return '—'
+    try {
+      return new Date(dateStr).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' })
+    } catch {
+      return dateStr
+    }
+  }
+
   return (
       <div className="space-y-8">
       <div>
@@ -144,6 +203,7 @@ export function BillingPage() {
         </p>
       </div>
 
+      {/* ─── Seu plano atual + Próximo pagamento + Forma de pagamento ─── */}
       <div className="card p-5">
         <h2 className="text-base font-semibold mb-3" style={{ color: 'var(--color-text-primary)' }}>Seu plano atual</h2>
         {meQuery.isLoading ? (
@@ -151,22 +211,60 @@ export function BillingPage() {
             <Loader2 className="w-4 h-4 animate-spin" /> Carregando dados da assinatura...
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm">
-            <div className="rounded-lg p-3 border" style={{ borderColor: 'var(--color-border-subtle)' }}>
-              <p className="text-xs uppercase" style={{ color: 'var(--color-text-muted)' }}>Plano</p>
-              <p className="font-semibold" style={{ color: 'var(--color-text-primary)' }}>{currentPlan.toUpperCase()}</p>
+          <>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm">
+              <div className="rounded-lg p-3 border" style={{ borderColor: 'var(--color-border-subtle)' }}>
+                <p className="text-xs uppercase" style={{ color: 'var(--color-text-muted)' }}>Plano</p>
+                <p className="font-semibold" style={{ color: 'var(--color-text-primary)' }}>{currentPlan.toUpperCase()}</p>
+              </div>
+              <div className="rounded-lg p-3 border" style={{ borderColor: 'var(--color-border-subtle)' }}>
+                <p className="text-xs uppercase" style={{ color: 'var(--color-text-muted)' }}>Créditos</p>
+                <p className="font-semibold" style={{ color: 'var(--color-text-primary)' }}>{meQuery.data?.credits_left ?? 0}</p>
+              </div>
+              <div className="rounded-lg p-3 border" style={{ borderColor: 'var(--color-border-subtle)' }}>
+                <p className="text-xs uppercase" style={{ color: 'var(--color-text-muted)' }}>Relatórios</p>
+                <p className="font-semibold" style={{ color: 'var(--color-text-primary)' }}>
+                  {currentPlan === 'advanced' || currentPlan === 'pro' ? 'Ilimitado' : (meQuery.data?.reports_left ?? 0)}
+                </p>
+              </div>
+              <div className="rounded-lg p-3 border" style={{ borderColor: 'var(--color-border-subtle)' }}>
+                <div className="flex items-center gap-1.5">
+                  <CreditCard className="w-3 h-3" style={{ color: 'var(--color-text-muted)' }} />
+                  <p className="text-xs uppercase" style={{ color: 'var(--color-text-muted)' }}>Pagamento</p>
+                </div>
+                <p className="font-semibold" style={{ color: 'var(--color-text-primary)' }}>PIX</p>
+              </div>
             </div>
-            <div className="rounded-lg p-3 border" style={{ borderColor: 'var(--color-border-subtle)' }}>
-              <p className="text-xs uppercase" style={{ color: 'var(--color-text-muted)' }}>Créditos</p>
-              <p className="font-semibold" style={{ color: 'var(--color-text-primary)' }}>{meQuery.data?.credits_left ?? 0}</p>
-            </div>
-            <div className="rounded-lg p-3 border" style={{ borderColor: 'var(--color-border-subtle)' }}>
-              <p className="text-xs uppercase" style={{ color: 'var(--color-text-muted)' }}>Relatórios</p>
-              <p className="font-semibold" style={{ color: 'var(--color-text-primary)' }}>
-                {currentPlan === 'advanced' || currentPlan === 'pro' ? 'Ilimitado' : (meQuery.data?.reports_left ?? 0)}
-              </p>
-            </div>
-          </div>
+
+            {/* Próximo pagamento (só para planos pagos) */}
+            {isPaidPlan && meQuery.data?.next_billing_date && (
+              <div className="mt-3 rounded-lg p-3 border flex items-center justify-between" style={{ borderColor: 'var(--color-accent)', background: 'var(--color-accent-glow)' }}>
+                <div className="flex items-center gap-2">
+                  <Calendar className="w-4 h-4" style={{ color: 'var(--color-accent)' }} />
+                  <div>
+                    <p className="text-xs" style={{ color: 'var(--color-text-muted)' }}>Próxima cobrança</p>
+                    <p className="text-sm font-semibold" style={{ color: 'var(--color-text-primary)' }}>
+                      R$ {(meQuery.data.next_billing_amount ?? 0).toFixed(2)} em {formatDate(meQuery.data.next_billing_date)} via PIX
+                    </p>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Cancelar assinatura (só para planos pagos) */}
+            {isPaidPlan && (
+              <div className="mt-3 flex justify-end">
+                <button
+                  onClick={() => setShowCancelModal(true)}
+                  className="flex items-center gap-1.5 text-xs cursor-pointer transition-colors hover:opacity-80 px-3 py-1.5 rounded-lg border"
+                  style={{ color: 'var(--color-danger)', borderColor: 'rgba(244, 63, 94, 0.3)' }}
+                >
+                  <Ban className="w-3.5 h-3.5" />
+                  Cancelar assinatura
+                </button>
+              </div>
+            )}
+          </>
         )}
 
         <div className="mt-4 rounded-lg border p-3" style={{ borderColor: 'var(--color-border-subtle)' }}>
@@ -191,6 +289,63 @@ export function BillingPage() {
         </div>
       )}
 
+      {/* ─── Histórico de pagamentos ─── */}
+      <div className="card p-5">
+        <button
+          onClick={() => setShowHistory(!showHistory)}
+          className="w-full flex items-center justify-between cursor-pointer"
+        >
+          <div className="flex items-center gap-2">
+            <Receipt className="w-4 h-4" style={{ color: 'var(--color-accent)' }} />
+            <h2 className="text-base font-semibold" style={{ color: 'var(--color-text-primary)' }}>Histórico de pagamentos</h2>
+          </div>
+          {showHistory ? <ChevronUp className="w-4 h-4" style={{ color: 'var(--color-text-muted)' }} /> : <ChevronDown className="w-4 h-4" style={{ color: 'var(--color-text-muted)' }} />}
+        </button>
+
+        <AnimatePresence>
+          {showHistory && (
+            <motion.div
+              initial={{ height: 0, opacity: 0 }}
+              animate={{ height: 'auto', opacity: 1 }}
+              exit={{ height: 0, opacity: 0 }}
+              transition={{ duration: 0.2 }}
+              className="overflow-hidden"
+            >
+              <div className="mt-4">
+                {historyQuery.isLoading ? (
+                  <div className="flex items-center gap-2 text-sm py-4" style={{ color: 'var(--color-text-muted)' }}>
+                    <Loader2 className="w-4 h-4 animate-spin" /> Carregando...
+                  </div>
+                ) : !historyQuery.data?.length ? (
+                  <p className="text-sm py-4" style={{ color: 'var(--color-text-muted)' }}>Nenhum pagamento realizado.</p>
+                ) : (
+                  <div className="space-y-2">
+                    {historyQuery.data.map((item) => {
+                      const style = STATUS_STYLES[item.status] || STATUS_STYLES.pending
+                      return (
+                        <div key={item.id} className="flex items-center justify-between p-3 rounded-lg border text-sm" style={{ borderColor: 'var(--color-border-subtle)' }}>
+                          <div className="flex-1 min-w-0">
+                            <p className="font-medium truncate" style={{ color: 'var(--color-text-primary)' }}>
+                              {TYPE_LABELS[item.type] || item.type}
+                            </p>
+                            <p className="text-xs" style={{ color: 'var(--color-text-muted)' }}>{formatDate(item.created)}</p>
+                          </div>
+                          <div className="flex items-center gap-3 shrink-0">
+                            <span className="font-bold" style={{ color: 'var(--color-gold)' }}>R$ {Number(item.amount).toFixed(2)}</span>
+                            <span className="text-xs px-2 py-0.5 rounded-full" style={{ background: style.bg, color: style.color }}>{style.label}</span>
+                          </div>
+                        </div>
+                      )
+                    })}
+                  </div>
+                )}
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
+
+      {/* ─── Planos mensais ─── */}
       <div className="space-y-3">
         <h2 className="text-lg font-semibold" style={{ color: 'var(--color-text-primary)' }}>Planos mensais</h2>
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
@@ -233,6 +388,7 @@ export function BillingPage() {
         </div>
       </div>
 
+      {/* ─── Pacotes avulsos ─── */}
       <div className="space-y-3">
         <h2 className="text-lg font-semibold" style={{ color: 'var(--color-text-primary)' }}>Pacotes avulsos</h2>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -271,22 +427,17 @@ export function BillingPage() {
         </div>
       </div>
 
+      {/* ─── Modal PIX Checkout ─── */}
       <AnimatePresence>
         {checkout && (
           <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
-            {/* Backdrop */}
             <motion.div 
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              onClick={() => {
-                setCheckout(null)
-                setReconcileMessage(null)
-              }}
+              onClick={() => { setCheckout(null); setReconcileMessage(null) }}
               className="absolute inset-0 bg-black/80 backdrop-blur-sm"
             />
-
-            {/* Modal Content */}
             <motion.div
               initial={{ scale: 0.9, opacity: 0, y: 20 }}
               animate={{ scale: 1, opacity: 1, y: 0 }}
@@ -294,7 +445,6 @@ export function BillingPage() {
               className="relative w-full max-w-lg overflow-hidden card bg-[var(--color-bg-card)] border-[var(--color-border-default)] shadow-2xl"
               style={{ border: '2px solid var(--color-border-default)' }}
             >
-              {/* Header */}
               <div className="flex items-center justify-between p-5 border-b border-[var(--color-border-subtle)] bg-[var(--color-bg-secondary)]">
                 <div className="flex items-center gap-2">
                   <ShieldAlert className="w-5 h-5 text-[var(--color-accent)]" />
@@ -302,13 +452,7 @@ export function BillingPage() {
                     Confirme seu Pagamento
                   </h3>
                 </div>
-                <button 
-                  onClick={() => {
-                    setCheckout(null)
-                    setReconcileMessage(null)
-                  }}
-                  className="p-1 hover:bg-white/10 rounded-full transition-colors"
-                >
+                <button onClick={() => { setCheckout(null); setReconcileMessage(null) }} className="p-1 hover:bg-white/10 rounded-full transition-colors">
                   <X className="w-5 h-5 text-[var(--color-text-muted)]" />
                 </button>
               </div>
@@ -327,23 +471,16 @@ export function BillingPage() {
                       <p className="text-xs text-[var(--color-text-muted)] uppercase tracking-widest mb-1">Valor Total</p>
                       <p className="text-2xl font-bold" style={{ color: 'var(--color-gold)' }}>R$ {checkout.amount.toFixed(2)}</p>
                     </div>
-
                     <div className="space-y-2">
                       <div className="flex items-center justify-between">
                          <span className="text-[0.6rem] uppercase text-[var(--color-text-muted)]">PIX Copia e Cola</span>
                          {copied && <span className="text-[0.6rem] text-[var(--color-success)] uppercase font-bold animate-pulse">Copiado!</span>}
                       </div>
-                      <div 
-                        onClick={copyPix}
-                        className="flex items-center gap-3 p-3 rounded-lg bg-[var(--color-bg-primary)] border border-[var(--color-border-default)] cursor-pointer hover:border-[var(--color-accent)] transition-all group"
-                      >
-                        <p className="text-[0.6rem] text-[var(--color-text-secondary)] truncate flex-1 uppercase tracking-tighter">
-                          {checkout.pix_payload}
-                        </p>
+                      <div onClick={copyPix} className="flex items-center gap-3 p-3 rounded-lg bg-[var(--color-bg-primary)] border border-[var(--color-border-default)] cursor-pointer hover:border-[var(--color-accent)] transition-all group">
+                        <p className="text-[0.6rem] text-[var(--color-text-secondary)] truncate flex-1 uppercase tracking-tighter">{checkout.pix_payload}</p>
                         <Copy className="w-3.5 h-3.5 text-[var(--color-accent)] group-hover:scale-110 transition-transform" />
                       </div>
                     </div>
-
                     <div className="pt-2">
                       <button
                         onClick={() => checkPaymentMutation.mutate()}
@@ -355,20 +492,74 @@ export function BillingPage() {
                       </button>
                     </div>
                     {reconcileMessage && (
-                      <p className="text-[0.65rem] text-center" style={{ color: 'var(--color-warning)' }}>
-                        {reconcileMessage}
-                      </p>
+                      <p className="text-[0.65rem] text-center" style={{ color: 'var(--color-warning)' }}>{reconcileMessage}</p>
                     )}
                   </div>
                 </div>
               </div>
-
-              {/* Footer Decor */}
               <div className="h-1 w-full flex">
                  <div className="h-full flex-1 bg-[var(--color-accent)] opacity-20" />
                  <div className="h-full flex-1 bg-[var(--color-accent)] opacity-50" />
                  <div className="h-full flex-1 bg-[var(--color-accent)]" />
                  <div className="h-full flex-1 bg-[var(--color-neon)]" />
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* ─── Modal Cancelar Assinatura ─── */}
+      <AnimatePresence>
+        {showCancelModal && (
+          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
+            <motion.div
+              initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+              onClick={() => setShowCancelModal(false)}
+              className="absolute inset-0 bg-black/80 backdrop-blur-sm"
+            />
+            <motion.div
+              initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.9, opacity: 0 }}
+              className="relative w-full max-w-md card p-6"
+              style={{ border: '2px solid rgba(244, 63, 94, 0.3)' }}
+            >
+              <div className="flex items-center gap-3 mb-4">
+                <div className="w-10 h-10 rounded-full flex items-center justify-center" style={{ background: 'rgba(244, 63, 94, 0.1)' }}>
+                  <Ban className="w-5 h-5" style={{ color: 'var(--color-danger)' }} />
+                </div>
+                <div>
+                  <h3 className="text-lg font-bold" style={{ color: 'var(--color-text-primary)' }}>Cancelar assinatura</h3>
+                  <p className="text-xs" style={{ color: 'var(--color-text-muted)' }}>Esta ação não pode ser desfeita</p>
+                </div>
+              </div>
+
+              <p className="text-sm mb-6" style={{ color: 'var(--color-text-secondary)' }}>
+                Ao cancelar, você voltará ao <strong>plano gratuito</strong> com 3 créditos diários. 
+                Seus créditos restantes do plano atual serão perdidos.
+              </p>
+
+              {cancelMutation.error && (
+                <div className="mb-4 p-3 rounded-lg text-sm" style={{ background: 'rgba(239,68,68,0.08)', color: 'var(--color-danger)' }}>
+                  {(cancelMutation.error as Error).message}
+                </div>
+              )}
+
+              <div className="flex gap-3">
+                <button
+                  onClick={() => setShowCancelModal(false)}
+                  className="flex-1 py-2 rounded-lg text-sm font-medium border cursor-pointer"
+                  style={{ borderColor: 'var(--color-border-default)', color: 'var(--color-text-secondary)' }}
+                >
+                  Manter plano
+                </button>
+                <button
+                  onClick={() => cancelMutation.mutate()}
+                  disabled={cancelMutation.isPending}
+                  className="flex-1 py-2 rounded-lg text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer"
+                  style={{ background: 'rgba(244, 63, 94, 0.15)', color: 'var(--color-danger)', border: '1px solid rgba(244, 63, 94, 0.3)' }}
+                >
+                  {cancelMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
+                  Sim, cancelar
+                </button>
               </div>
             </motion.div>
           </div>

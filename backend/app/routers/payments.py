@@ -541,14 +541,89 @@ async def get_my_billing(credentials: HTTPAuthorizationCredentials = Depends(sec
         sub_resp.raise_for_status()
         sub = sub_resp.json()
 
+        expires_at = sub.get("expires_at")
+        plan_info = get_plan(plan)
+        next_amount = float(plan_info["price_monthly"]) if plan_info and plan != "free" else 0
+
         return {
             "plan": plan,
             "credits_left": credits_left,
             "reports_left": reports_left,
             "instagram_left": sub.get("instagram_analyses_remaining", 0),
             "videos_left": sub.get("video_analyses_remaining", 0),
-            "expires_at": sub.get("expires_at"),
+            "expires_at": expires_at,
+            "payment_method": "PIX",
+            "next_billing_date": expires_at if plan != "free" else None,
+            "next_billing_amount": next_amount,
         }
+
+
+@router.get("/history")
+async def get_payment_history(credentials: HTTPAuthorizationCredentials = Depends(security)):
+    """Lista as compras/cobranças do usuário."""
+    authorization = f"Bearer {credentials.credentials}"
+    async with AsyncClient(timeout=10.0) as client:
+        user_id = await authenticate_user(client, authorization)
+        admin_token = await _get_admin_token(client)
+
+        resp = await client.get(
+            f"{POCKETBASE_URL}/api/collections/purchases/records",
+            headers={"Authorization": admin_token},
+        )
+        resp.raise_for_status()
+        all_items = resp.json().get("items", [])
+        # Filtra por user no Python (mesmo approach do analyses)
+        user_items = [i for i in all_items if i.get("user") == user_id]
+        user_items.sort(key=lambda x: x.get("created", ""), reverse=True)
+
+        return {
+            "items": [
+                {
+                    "id": item["id"],
+                    "type": item.get("type", ""),
+                    "amount": item.get("amount", 0),
+                    "status": item.get("status", ""),
+                    "target_id": item.get("target_id", ""),
+                    "created": item.get("created", ""),
+                }
+                for item in user_items
+            ]
+        }
+
+
+@router.post("/cancel")
+async def cancel_subscription(credentials: HTTPAuthorizationCredentials = Depends(security)):
+    """Cancela a assinatura paga do usuário, voltando ao plano free."""
+    authorization = f"Bearer {credentials.credentials}"
+    async with AsyncClient(timeout=10.0) as client:
+        user_id = await authenticate_user(client, authorization)
+        sub = await _get_subscription_admin(client, user_id)
+        sub_id = sub["id"]
+        current_plan = sub.get("plan_type", "free")
+
+        if current_plan == "free":
+            raise HTTPException(status_code=400, detail="Você já está no plano gratuito.")
+
+        admin_token = await _get_admin_token(client)
+        now = datetime.now(timezone.utc)
+        patch = {
+            "plan_type": "free",
+            "credits_remaining": 3,
+            "reports_remaining": 0,
+            "instagram_analyses_remaining": 0,
+            "video_analyses_remaining": 0,
+            "expires_at": (now + timedelta(days=365)).strftime("%Y-%m-%d %H:%M:%S.000Z"),
+        }
+
+        resp = await client.patch(
+            f"{POCKETBASE_URL}/api/collections/subscriptions/records/{sub_id}",
+            json=patch,
+            headers={"Authorization": admin_token, "Content-Type": "application/json"},
+        )
+        resp.raise_for_status()
+
+        logger.info("cancel_subscription user=%s old_plan=%s", user_id, current_plan)
+        return {"message": "Assinatura cancelada. Você voltou ao plano gratuito.", "plan": "free"}
 
 
 @router.post("/buy-report/{analysis_id}")
