@@ -106,6 +106,8 @@ export const useAuthStore = create<AuthState>((set) => ({
     if (token && userStr) {
       try {
         const user = JSON.parse(userStr) as User
+        // Restaura também o authStore do SDK PocketBase
+        pb.authStore.save(token, { id: user.id, email: user.email, name: user.name, collectionId: '_pb_users_auth_', collectionName: 'users' } as any)
         set({ user, token, isAuthenticated: true })
       } catch {
         localStorage.removeItem('auth_token')

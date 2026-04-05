@@ -32,8 +32,10 @@ export function HistoryPage() {
     async function fetchHistory() {
       if (!token || !user) return
       try {
-        // Restaura o authStore do SDK com token + model (obrigatório no PB SDK v0.21+)
-        pb.authStore.save(token, { id: user.id, email: user.email, name: user.name, collectionId: '_pb_users_auth_', collectionName: 'users' } as any)
+        // O pb.authStore é restaurado automaticamente pelo restoreSession do auth-store
+        if (!pb.authStore.isValid) {
+          pb.authStore.save(token, { id: user.id, email: user.email, name: user.name, collectionId: '_pb_users_auth_', collectionName: 'users' } as any)
+        }
         const result = await pb.collection('analyses').getList<AnalysisRecord>(1, 50, {
           sort: '-created',
         })
