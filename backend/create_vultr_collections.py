@@ -95,9 +95,25 @@ async def init_collections():
                 pur_data = res2_get.json()
                 pur_data["listRule"] = "@request.auth.id = user"
                 pur_data["viewRule"] = "@request.auth.id = user"
-                # Dependendo do uso, purchases pode ser só lida pelo user
+                
+                # Vamos garantir que os options.values do 'type' tenham as opções novas
+                for field in pur_data.get("schema", []):
+                    if field.get("name") == "type":
+                        existing_values = set(field.get("options", {}).get("values", []))
+                        new_values = {"credits", "plan_upgrade", "subscription_plan", "report", "avulso"}
+                        field["options"]["values"] = list(existing_values | new_values)
+                
+                # Identifica campos existentes para não dar replace, só add se faltar
+                existing_field_names = {f["name"] for f in pur_data.get("schema", [])}
+                if "status" not in existing_field_names:
+                    pur_data["schema"].append({"name": "status", "type": "select", "required": False, "options": {"values": ["pending", "received", "overdue"]}})
+                if "asaas_payment_id" not in existing_field_names:
+                    pur_data["schema"].append({"name": "asaas_payment_id", "type": "text", "required": False})
+
                 res2_patch = await client.patch(f'{POCKETBASE_URL}/api/collections/purchases', json=pur_data, headers=headers)
-                print("[+] Permissions de 'purchases' atualizadas via PATCH:", res2_patch.status_code)
+                print("[+] Permissions e schema de 'purchases' atualizados via PATCH:", res2_patch.status_code)
+                if res2_patch.status_code >= 400:
+                    print("Detalhe erro purchases PATCH:", res2_patch.text)
         else:
             print("[-] Erro ao criar purchases:", res2.text)
 
