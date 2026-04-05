@@ -183,11 +183,10 @@ async def save_analysis_log(
             if field in save_data:
                 save_data[field] = ""
         
-        # Opcional: limitar tamanho dos relatórios dos agentes se necessário
+        # Limpa o campo 'evidence' dos agent_reports (base64 de imagem — pode ter vários MB por agente)
         if "agent_reports" in save_data and save_data["agent_reports"]:
             for agent in save_data["agent_reports"]:
-                if "evidence" in agent and agent["evidence"] and len(agent["evidence"]) > 5000:
-                    agent["evidence"] = agent["evidence"][:5000] + "... [truncado para persistência]"
+                agent["evidence"] = None  # Remove imagem base64 para não estourar o banco
             
         response = await client.post(
             f"{POCKETBASE_URL}/api/collections/analyses/records",
@@ -210,29 +209,20 @@ async def save_analysis_log(
 
 
 async def get_user_analyses(client: AsyncClient, user_id: str) -> list[dict]:
-    """Busca o histórico de análises do usuário via admin token."""
+    """Busca o histórico de análises do usuário via admin token com filtro server-side."""
     try:
         admin_token = await _get_admin_token(client)
-        url = f"{POCKETBASE_URL}/api/collections/analyses/records"
-        logger.info(f"[HISTORY] Buscando analyses para user={user_id}")
-        
-        # Busca TODOS os registros via admin (sem filter param para evitar bug do PocketBase v0.23)
         response = await client.get(
-            url,
-            params={"perPage": 200, "sort": "-created"},
+            f"{POCKETBASE_URL}/api/collections/analyses/records",
+            params={
+                "filter": f'user="{user_id}"',
+                "sort": "-created",
+                "perPage": 50,
+            },
             headers={"Authorization": admin_token},
         )
-        logger.info(f"[HISTORY] PocketBase respondeu status={response.status_code}")
         response.raise_for_status()
-        data = response.json()
-        all_items = data.get("items", [])
-        
-        # Filtra por user_id no Python (seguro e funcional)
-        user_items = [item for item in all_items if item.get("user") == user_id]
-        logger.info(f"[HISTORY] Total={len(all_items)}, do user={len(user_items)}")
-        return user_items
+        return response.json().get("items", [])
     except Exception as e:
-        logger.error(f"[HISTORY] ERRO ao buscar histórico de análises: {e}")
-        import traceback
-        logger.error(traceback.format_exc())
+        logger.error(f"[HISTORY] Erro: {e}")
         return []
