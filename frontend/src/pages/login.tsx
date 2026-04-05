@@ -4,7 +4,8 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { useNavigate, Link } from 'react-router-dom'
 import { useAuthStore } from '@/stores/auth-store'
-import { Eye, EyeOff, Loader2 } from 'lucide-react'
+import pb from '@/lib/pocketbase'
+import { Eye, EyeOff, Loader2, ArrowLeft, Mail } from 'lucide-react'
 
 const loginSchema = z.object({
   email: z.string().email('Email inválido'),
@@ -15,6 +16,11 @@ type LoginForm = z.infer<typeof loginSchema>
 
 export function LoginPage() {
   const [showPassword, setShowPassword] = useState(false)
+  const [showForgot, setShowForgot] = useState(false)
+  const [forgotEmail, setForgotEmail] = useState('')
+  const [forgotLoading, setForgotLoading] = useState(false)
+  const [forgotSuccess, setForgotSuccess] = useState(false)
+  const [forgotError, setForgotError] = useState<string | null>(null)
   const { login, isLoading, error, clearError } = useAuthStore()
   const navigate = useNavigate()
 
@@ -31,6 +37,21 @@ export function LoginPage() {
     await login(data.email, data.password)
     const token = localStorage.getItem('auth_token')
     if (token) navigate('/dashboard')
+  }
+
+  const handleForgotPassword = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!forgotEmail) return
+    setForgotLoading(true)
+    setForgotError(null)
+    try {
+      await pb.collection('users').requestPasswordReset(forgotEmail)
+      setForgotSuccess(true)
+    } catch {
+      setForgotError('Não foi possível enviar o email. Verifique o endereço e tente novamente.')
+    } finally {
+      setForgotLoading(false)
+    }
   }
 
   return (
@@ -59,88 +80,185 @@ export function LoginPage() {
 
         {/* Card */}
         <div className="card p-8">
-          <h2 className="text-xl font-semibold mb-6" style={{ color: 'var(--color-text-primary)' }}>
-            Entrar na conta
-          </h2>
-
-          <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
-            {error && (
-              <div
-                className="p-3 rounded-lg text-sm"
-                style={{
-                  background: 'var(--color-danger-glow)',
-                  color: 'var(--color-danger)',
-                  border: '1px solid rgba(244, 63, 94, 0.3)',
-                }}
+          {showForgot ? (
+            /* ─── Esqueci minha senha ─── */
+            <>
+              <button
+                type="button"
+                onClick={() => { setShowForgot(false); setForgotSuccess(false); setForgotError(null) }}
+                className="flex items-center gap-1.5 text-sm mb-5 cursor-pointer transition-colors hover:opacity-80"
+                style={{ color: 'var(--color-accent)' }}
               >
-                {error}
-              </div>
-            )}
+                <ArrowLeft className="w-4 h-4" />
+                Voltar ao login
+              </button>
 
-            <div>
-              <label className="block text-sm font-medium mb-1.5" style={{ color: 'var(--color-text-secondary)' }}>
-                Email
-              </label>
-              <input
-                type="email"
-                className="input-field"
-                placeholder="seu@email.com"
-                {...register('email')}
-              />
-              {errors.email && (
-                <p className="text-xs mt-1" style={{ color: 'var(--color-danger)' }}>
-                  {errors.email.message}
-                </p>
-              )}
-            </div>
+              <h2 className="text-xl font-semibold mb-2" style={{ color: 'var(--color-text-primary)' }}>
+                Recuperar senha
+              </h2>
+              <p className="text-sm mb-6" style={{ color: 'var(--color-text-muted)' }}>
+                Digite seu email e enviaremos um link para redefinir sua senha.
+              </p>
 
-            <div>
-              <label className="block text-sm font-medium mb-1.5" style={{ color: 'var(--color-text-secondary)' }}>
-                Senha
-              </label>
-              <div className="relative">
-                <input
-                  type={showPassword ? 'text' : 'password'}
-                  className="input-field pr-10"
-                  placeholder="••••••••"
-                  {...register('password')}
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 cursor-pointer"
-                  style={{ color: 'var(--color-text-muted)' }}
+              {forgotSuccess ? (
+                <div
+                  className="p-4 rounded-lg text-sm flex items-start gap-3"
+                  style={{
+                    background: 'rgba(52, 211, 153, 0.1)',
+                    color: 'var(--color-success)',
+                    border: '1px solid rgba(52, 211, 153, 0.3)',
+                  }}
                 >
-                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                </button>
-              </div>
-              {errors.password && (
-                <p className="text-xs mt-1" style={{ color: 'var(--color-danger)' }}>
-                  {errors.password.message}
-                </p>
-              )}
-            </div>
-
-            <button type="submit" className="btn-primary w-full flex items-center justify-center gap-2" disabled={isLoading}>
-              {isLoading ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  Entrando...
-                </>
+                  <Mail className="w-5 h-5 shrink-0 mt-0.5" />
+                  <div>
+                    <p className="font-medium">Email enviado!</p>
+                    <p className="mt-1 opacity-80">
+                      Se o email <strong>{forgotEmail}</strong> estiver cadastrado, você receberá um link para redefinir sua senha.
+                    </p>
+                  </div>
+                </div>
               ) : (
-                'Entrar'
-              )}
-            </button>
-          </form>
+                <form onSubmit={handleForgotPassword} className="space-y-5">
+                  {forgotError && (
+                    <div
+                      className="p-3 rounded-lg text-sm"
+                      style={{
+                        background: 'var(--color-danger-glow)',
+                        color: 'var(--color-danger)',
+                        border: '1px solid rgba(244, 63, 94, 0.3)',
+                      }}
+                    >
+                      {forgotError}
+                    </div>
+                  )}
 
-          <p className="text-center mt-6 text-sm" style={{ color: 'var(--color-text-muted)' }}>
-            Não tem conta?{' '}
-            <Link to="/register" className="font-medium" style={{ color: 'var(--color-accent)' }}>
-              Criar conta grátis
-            </Link>
-          </p>
+                  <div>
+                    <label className="block text-sm font-medium mb-1.5" style={{ color: 'var(--color-text-secondary)' }}>
+                      Email
+                    </label>
+                    <input
+                      type="email"
+                      className="input-field"
+                      placeholder="seu@email.com"
+                      value={forgotEmail}
+                      onChange={(e) => setForgotEmail(e.target.value)}
+                      required
+                    />
+                  </div>
+
+                  <button type="submit" className="btn-primary w-full flex items-center justify-center gap-2" disabled={forgotLoading}>
+                    {forgotLoading ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                        Enviando...
+                      </>
+                    ) : (
+                      'Enviar link de recuperação'
+                    )}
+                  </button>
+                </form>
+              )}
+            </>
+          ) : (
+            /* ─── Login normal ─── */
+            <>
+              <h2 className="text-xl font-semibold mb-6" style={{ color: 'var(--color-text-primary)' }}>
+                Entrar na conta
+              </h2>
+
+              <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
+                {error && (
+                  <div
+                    className="p-3 rounded-lg text-sm"
+                    style={{
+                      background: 'var(--color-danger-glow)',
+                      color: 'var(--color-danger)',
+                      border: '1px solid rgba(244, 63, 94, 0.3)',
+                    }}
+                  >
+                    {error}
+                  </div>
+                )}
+
+                <div>
+                  <label className="block text-sm font-medium mb-1.5" style={{ color: 'var(--color-text-secondary)' }}>
+                    Email
+                  </label>
+                  <input
+                    type="email"
+                    className="input-field"
+                    placeholder="seu@email.com"
+                    {...register('email')}
+                  />
+                  {errors.email && (
+                    <p className="text-xs mt-1" style={{ color: 'var(--color-danger)' }}>
+                      {errors.email.message}
+                    </p>
+                  )}
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium mb-1.5" style={{ color: 'var(--color-text-secondary)' }}>
+                    Senha
+                  </label>
+                  <div className="relative">
+                    <input
+                      type={showPassword ? 'text' : 'password'}
+                      className="input-field pr-10"
+                      placeholder="••••••••"
+                      {...register('password')}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword(!showPassword)}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 cursor-pointer"
+                      style={{ color: 'var(--color-text-muted)' }}
+                    >
+                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                  {errors.password && (
+                    <p className="text-xs mt-1" style={{ color: 'var(--color-danger)' }}>
+                      {errors.password.message}
+                    </p>
+                  )}
+                </div>
+
+                {/* Esqueci minha senha */}
+                <div className="text-right">
+                  <button
+                    type="button"
+                    onClick={() => { setShowForgot(true); clearError() }}
+                    className="text-xs cursor-pointer transition-colors hover:opacity-80"
+                    style={{ color: 'var(--color-accent)' }}
+                  >
+                    Esqueci minha senha
+                  </button>
+                </div>
+
+                <button type="submit" className="btn-primary w-full flex items-center justify-center gap-2" disabled={isLoading}>
+                  {isLoading ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      Entrando...
+                    </>
+                  ) : (
+                    'Entrar'
+                  )}
+                </button>
+              </form>
+
+              <p className="text-center mt-6 text-sm" style={{ color: 'var(--color-text-muted)' }}>
+                Não tem conta?{' '}
+                <Link to="/register" className="font-medium" style={{ color: 'var(--color-accent)' }}>
+                  Criar conta grátis
+                </Link>
+              </p>
+            </>
+          )}
         </div>
       </div>
     </div>
   )
 }
+
