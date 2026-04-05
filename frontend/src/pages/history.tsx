@@ -26,25 +26,26 @@ export function HistoryPage() {
   const [loading, setLoading] = useState(true)
   const [filter, setFilter] = useState<FilterType>('all')
   const [expandedId, setExpandedId] = useState<string | null>(null)
-  const { token } = useAuthStore()
+  const { token, user } = useAuthStore()
 
   useEffect(() => {
     async function fetchHistory() {
-      if (!token) return
+      if (!token || !user) return
       try {
-        pb.authStore.save(token)
+        // Restaura o authStore do SDK com token + model (obrigatório no PB SDK v0.21+)
+        pb.authStore.save(token, { id: user.id, email: user.email, name: user.name, collectionId: '_pb_users_auth_', collectionName: 'users' } as any)
         const result = await pb.collection('analyses').getList<AnalysisRecord>(1, 50, {
           sort: '-created',
         })
         setRecords(result.items)
-      } catch {
-        // silently fail
+      } catch (err) {
+        console.error('Erro ao buscar histórico:', err)
       } finally {
         setLoading(false)
       }
     }
     fetchHistory()
-  }, [token])
+  }, [token, user])
 
   const filteredRecords = records.filter((r) => {
     if (filter === 'all') return true
