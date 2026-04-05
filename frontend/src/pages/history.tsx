@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import api from '@/lib/axios'
 import { useAuthStore } from '@/stores/auth-store'
 import { ShieldAlert, ShieldCheck, HelpCircle, Clock, Filter, ChevronDown, ChevronUp, Scissors } from 'lucide-react'
@@ -27,12 +27,14 @@ export function HistoryPage() {
   const [filter, setFilter] = useState<FilterType>('all')
   const [expandedId, setExpandedId] = useState<string | null>(null)
   const { isAuthenticated } = useAuthStore()
+  const fetchedRef = useRef(false)
 
   useEffect(() => {
+    if (!isAuthenticated || fetchedRef.current) return
+    fetchedRef.current = true
+
     async function fetchHistory() {
-      if (!isAuthenticated) return
       try {
-        // Busca o histórico via FastAPI (que usa admin token internamente)
         const response = await api.get('/analysis/history')
         setRecords(response.data.items || [])
       } catch (err) {
