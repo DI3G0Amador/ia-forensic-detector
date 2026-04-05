@@ -33,58 +33,186 @@ async def init_collections():
         print("[+] Autenticado com sucesso.")
 
         # --- COLLECTION: subscriptions ---
-        # 1. Deleta a coleção corrompida (se existir)
-        await client.delete(f'{POCKETBASE_URL}/api/collections/subscriptions', headers=headers)
+        # Deleta a coleção corrompida (se existir)
+        del_res = await client.delete(f'{POCKETBASE_URL}/api/collections/subscriptions', headers=headers)
+        print(f"[*] Delete subscriptions: {del_res.status_code}")
         
-        sub_schema = {
+        # Formato v0.23: propriedades no nível raiz do field, sem 'options'
+        sub_payload = {
             "name": "subscriptions",
             "type": "base",
+            "system": False,
             "listRule": "@request.auth.id = user",
             "viewRule": "@request.auth.id = user",
             "createRule": None,
             "updateRule": None,
             "deleteRule": None,
             "fields": [
-                {"name": "user", "type": "relation", "required": True, "options": {"collectionId": "_pb_users_auth_", "cascadeDelete": True, "maxSelect": 1}},
-                {"name": "plan_type", "type": "text", "required": False},
-                {"name": "credits_remaining", "type": "number", "required": False},
-                {"name": "reports_remaining", "type": "number", "required": False},
-                {"name": "instagram_analyses_remaining", "type": "number", "required": False},
-                {"name": "video_analyses_remaining", "type": "number", "required": False},
-                {"name": "expires_at", "type": "date", "required": False}
+                {
+                    "name": "user",
+                    "type": "relation",
+                    "required": True,
+                    "system": False,
+                    "hidden": False,
+                    "presentable": False,
+                    "collectionId": "_pb_users_auth_",
+                    "cascadeDelete": True,
+                    "maxSelect": 1,
+                    "minSelect": 0
+                },
+                {
+                    "name": "plan_type",
+                    "type": "text",
+                    "required": False,
+                    "system": False,
+                    "hidden": False,
+                    "presentable": False,
+                    "autogeneratePattern": "",
+                    "max": 0,
+                    "min": 0,
+                    "pattern": "",
+                    "primaryKey": False
+                },
+                {
+                    "name": "credits_remaining",
+                    "type": "number",
+                    "required": False,
+                    "system": False,
+                    "hidden": False,
+                    "presentable": False,
+                    "max": None,
+                    "min": 0,
+                    "onlyInt": False
+                },
+                {
+                    "name": "reports_remaining",
+                    "type": "number",
+                    "required": False,
+                    "system": False,
+                    "hidden": False,
+                    "presentable": False,
+                    "max": None,
+                    "min": 0,
+                    "onlyInt": False
+                },
+                {
+                    "name": "instagram_analyses_remaining",
+                    "type": "number",
+                    "required": False,
+                    "system": False,
+                    "hidden": False,
+                    "presentable": False,
+                    "max": None,
+                    "min": 0,
+                    "onlyInt": False
+                },
+                {
+                    "name": "video_analyses_remaining",
+                    "type": "number",
+                    "required": False,
+                    "system": False,
+                    "hidden": False,
+                    "presentable": False,
+                    "max": None,
+                    "min": 0,
+                    "onlyInt": False
+                },
+                {
+                    "name": "expires_at",
+                    "type": "date",
+                    "required": False,
+                    "system": False,
+                    "hidden": False,
+                    "presentable": False,
+                    "max": "",
+                    "min": ""
+                }
             ]
         }
-        res = await client.post(f'{POCKETBASE_URL}/api/collections', json=sub_schema, headers=headers)
+        res = await client.post(f'{POCKETBASE_URL}/api/collections', json=sub_payload, headers=headers)
         if res.status_code == 200:
-            print("[+] Coleção 'subscriptions' RE-criada do zero com rules e fields.")
+            print("[+] Coleção 'subscriptions' criada com sucesso!")
         else:
-            print("[-] Erro ao recriar subscriptions:", res.text)
+            print(f"[-] Erro ao criar subscriptions ({res.status_code}):", res.text)
             
         # --- COLLECTION: purchases ---
-        # 1. Deleta a coleção corrompida (se existir)
-        await client.delete(f'{POCKETBASE_URL}/api/collections/purchases', headers=headers)
+        # Deleta a coleção corrompida (se existir)
+        del_res2 = await client.delete(f'{POCKETBASE_URL}/api/collections/purchases', headers=headers)
+        print(f"[*] Delete purchases: {del_res2.status_code}")
         
-        purchase_schema = {
+        purchase_payload = {
             "name": "purchases",
             "type": "base",
+            "system": False,
             "listRule": "@request.auth.id = user",
             "viewRule": "@request.auth.id = user",
             "createRule": "@request.auth.id != ''",
             "updateRule": None,
             "deleteRule": None,
             "fields": [
-                {"name": "user", "type": "relation", "required": True, "options": {"collectionId": "_pb_users_auth_", "cascadeDelete": True, "maxSelect": 1}},
-                {"name": "asaas_payment_id", "type": "text", "required": False},
-                {"name": "type", "type": "select", "required": False, "options": {"values": ["credits", "plan_upgrade", "subscription_plan", "report", "avulso"]}},
-                {"name": "status", "type": "select", "required": False, "options": {"values": ["pending", "received", "overdue"]}},
-                {"name": "amount", "type": "number", "required": False}
+                {
+                    "name": "user",
+                    "type": "relation",
+                    "required": True,
+                    "system": False,
+                    "hidden": False,
+                    "presentable": False,
+                    "collectionId": "_pb_users_auth_",
+                    "cascadeDelete": True,
+                    "maxSelect": 1,
+                    "minSelect": 0
+                },
+                {
+                    "name": "asaas_payment_id",
+                    "type": "text",
+                    "required": False,
+                    "system": False,
+                    "hidden": False,
+                    "presentable": False,
+                    "autogeneratePattern": "",
+                    "max": 0,
+                    "min": 0,
+                    "pattern": "",
+                    "primaryKey": False
+                },
+                {
+                    "name": "type",
+                    "type": "select",
+                    "required": False,
+                    "system": False,
+                    "hidden": False,
+                    "presentable": False,
+                    "maxSelect": 1,
+                    "values": ["credits", "plan_upgrade", "subscription_plan", "report", "avulso"]
+                },
+                {
+                    "name": "status",
+                    "type": "select",
+                    "required": False,
+                    "system": False,
+                    "hidden": False,
+                    "presentable": False,
+                    "maxSelect": 1,
+                    "values": ["pending", "received", "overdue"]
+                },
+                {
+                    "name": "amount",
+                    "type": "number",
+                    "required": False,
+                    "system": False,
+                    "hidden": False,
+                    "presentable": False,
+                    "max": None,
+                    "min": 0,
+                    "onlyInt": False
+                }
             ]
         }
-        res2 = await client.post(f'{POCKETBASE_URL}/api/collections', json=purchase_schema, headers=headers)
+        res2 = await client.post(f'{POCKETBASE_URL}/api/collections', json=purchase_payload, headers=headers)
         if res2.status_code == 200:
-            print("[+] Coleção 'purchases' RE-criada do zero com rules e fields.")
+            print("[+] Coleção 'purchases' criada com sucesso!")
         else:
-            print("[-] Erro ao recriar purchases:", res2.text)
+            print(f"[-] Erro ao criar purchases ({res2.status_code}):", res2.text)
 
 if __name__ == '__main__':
     asyncio.run(init_collections())
