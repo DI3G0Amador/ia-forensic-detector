@@ -32,8 +32,7 @@ def analyze_cloning_cmfd(img: Image.Image) -> AgentReport:
             img_gray = cv2.resize(img_gray, (new_w, new_h), interpolation=cv2.INTER_AREA)
 
         # 1. Extração de Features com SIFT
-        # SIFT resiste a rotação e mudança de escala (Se a pessoa girar ou aumentar a parte clonada)
-        sift = cv2.SIFT_create(nfeatures=2500) 
+        sift = cv2.SIFT_create(nfeatures=1500) # Reduzido de 2500 para evitar muito ruído de fundo
         keypoints, descriptors = sift.detectAndCompute(img_gray, None)
         
         # Se a imagem for uma tela preta/branca lisa ou não tiver texturas
@@ -46,18 +45,12 @@ def analyze_cloning_cmfd(img: Image.Image) -> AgentReport:
                 raw_metrics={"clusters_found": 0, "sift_points": 0}
             )
 
-        # 2. Matching de Similaridade (A imagem com ela mesma!)
-        # Usaremos Brute-Force Matcher com L2 (já que SIFT gera descritores float32)
+        # 2. Matching de Similaridade
         bf = cv2.BFMatcher(cv2.NORM_L2, crossCheck=False)
-        
-        # knnMatch busca os 3 vizinhos mais próximos. 
-        # index 0: ele mesmo (distancia 0)
-        # index 1: o clone verdadeiro
-        # index 2: para o Lowe's Ratio Test
         matches = bf.knnMatch(descriptors, descriptors, k=3)
 
         good_matches = []
-        min_spatial_distance = 60.0  # Impede que texturas naturais grudadas (asfalto, céu) acionem falso positivo.
+        min_spatial_distance = 100.0  # Aumentado de 60 para 100. Padrões naturais como tijolos causam falsos positivos se muito perto.
 
         for m_bunch in matches:
             if len(m_bunch) < 3:
@@ -65,13 +58,12 @@ def analyze_cloning_cmfd(img: Image.Image) -> AgentReport:
             
             m1, m2, m3 = m_bunch[0], m_bunch[1], m_bunch[2]
             
-            # Condição 0: m1 é o próprio ponto (distância quase 0).
             if m1.distance > 0.01:
                 continue
             
-            # Condição 1: Lowe's Ratio Test rigoroso
-            if m2.distance < 0.65 * m3.distance:
-                # Condição 2: Distância Euclidiana no Mundo Físico
+            # Condição 1: Lowe's Ratio Test ENDURECIDO (0.65 -> 0.55) para só pegar clones idênticos!
+            if m2.distance < 0.55 * m3.distance:
+                # Condição 2: Distância Euclidiana
                 pt1 = keypoints[m1.queryIdx].pt
                 pt2 = keypoints[m2.trainIdx].pt
                 
@@ -80,29 +72,30 @@ def analyze_cloning_cmfd(img: Image.Image) -> AgentReport:
                 if spatial_dist > min_spatial_distance:
                     good_matches.append(m2)
 
-        # 3. Contabilização da Gravidade (Clustering de Evidência)
-        cloned_features = len(good_matches) // 2  # O match é bidirecional (A acha B, B acha A)
+        # 3. Contabilização da Gravidade (Bidirecional)
+        cloned_features = len(good_matches) // 2
         
         score = 0.5
         confidence = 0
         details = ""
 
-        if cloned_features > 25:
+        # Limiares endurecidos para não punir fotos reais
+        if cloned_features > 30:
             score = 0.99
             confidence = 95
-            details = f"Atenção CRÍTICA: Detectados {cloned_features} blocos de pixels geometricamente idênticos em vetores distantes. A probabilidade de fraude por Copy-Move (Photoshop) beira 100%!"
-        elif cloned_features > 10:
+            details = f"Atenção CRÍTICA: Detectados {cloned_features} blocos geométricos idênticos. A probabilidade de fraude por Copy-Move beira 100%!"
+        elif cloned_features > 18:
             score = 0.85
             confidence = 80
-            details = f"Atenção: Detectados {cloned_features} pares de similaridade espacial anômala. Fortes indícios de carimbo de clonagem (Copy-Move Forgery)."
-        elif cloned_features > 4:
+            details = f"Atenção: Detectados {cloned_features} pares de similaridade espacial anômala. Fortes indícios de carimbo de clonagem."
+        elif cloned_features > 12:
             score = 0.65
             confidence = 40
-            details = f"Alerta leve: Alguns pequenos pontos suspeitos ({cloned_features}) aparentam anomalias, mas texturas naturais podem imitar esse efeito."
+            details = f"Alerta leve: Alguns pequenos pontos suspeitos ({cloned_features}). Pode ser textura natural repetitiva (tijolos) ou pequena edição."
         else:
             score = 0.10
             confidence = 85
-            details = "Não há detecção perceptível de clonagem interna de pixels (Copy-Move Forgery livre de suspeita)."
+            details = "Sem evidências concretas de Copy-Move Forgery (clonagem interna)."
 
         return AgentReport(
             agent_name="Cloning Specialist",
