@@ -1,0 +1,18 @@
+explorai-forense.com.br, www.explorai-forense.com.br {
+    reverse_proxy frontend:5173
+}
+
+api.explorai-forense.com.br {
+    # Suporte para envios grandes (100MB)
+    request_body {
+        max_size 100MB
+    }
+    reverse_proxy backend:8000
+}
+
+pb.explorai-forense.com.br {
+    request_body {
+        max_size 100MB
+    }
+    reverse_proxy pocketbase:8090
+}

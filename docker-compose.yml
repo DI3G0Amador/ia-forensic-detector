@@ -60,14 +60,17 @@ services:
       - backend
     command: pnpm dev --host 0.0.0.0
 
-  nginx:
-    image: nginx:alpine
-    container_name: explorai-nginx
+  caddy:
+    image: caddy:2-alpine
+    container_name: explorai-caddy
     restart: unless-stopped
     ports:
       - "80:80"
+      - "443:443"
     volumes:
-      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
     depends_on:
       - frontend
       - backend
@@ -75,3 +78,5 @@ services:
 
 volumes:
   pocketbase_data:
+  caddy_data:
+  caddy_config:
