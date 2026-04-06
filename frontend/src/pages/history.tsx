@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import api from '@/lib/axios'
 import { useAuthStore } from '@/stores/auth-store'
-import { ShieldAlert, ShieldCheck, HelpCircle, Clock, Filter, ChevronDown, ChevronUp, Scissors } from 'lucide-react'
+import { ShieldAlert, ShieldCheck, HelpCircle, Clock, Filter, ChevronDown, ChevronUp, Scissors, Image as ImageIcon } from 'lucide-react'
 import { ResultCard } from '@/components/result-card'
 
 interface AnalysisRecord {
@@ -134,6 +134,28 @@ export function HistoryPage() {
                   className="card p-4 flex items-center gap-4 cursor-pointer hover:border-[var(--color-accent)] transition-all"
                   onClick={() => setExpandedId(isExpanded ? null : record.id)}
                 >
+                  {/* Thumbnail da imagem */}
+                  {parsed.thumbnail ? (
+                    <div
+                      className="w-16 h-16 rounded-lg overflow-hidden shrink-0"
+                      style={{ border: '1px solid var(--color-border-subtle)', background: 'var(--color-bg-secondary)' }}
+                    >
+                      <img
+                        src={parsed.thumbnail}
+                        alt="Miniatura da imagem analisada"
+                        className="w-full h-full object-cover"
+                        loading="lazy"
+                      />
+                    </div>
+                  ) : (
+                    <div
+                      className="w-16 h-16 rounded-lg flex items-center justify-center shrink-0"
+                      style={{ background: 'var(--color-bg-secondary)', border: '1px solid var(--color-border-subtle)' }}
+                    >
+                      <ImageIcon className="w-6 h-6" style={{ color: 'var(--color-text-muted)' }} />
+                    </div>
+                  )}
+
                   <div
                     className="w-10 h-10 rounded-lg flex items-center justify-center shrink-0"
                     style={{ background: `color-mix(in srgb, ${color} 15%, transparent)` }}
@@ -171,7 +193,7 @@ export function HistoryPage() {
                   <div className="pl-4 border-l-2 border-[var(--color-accent)] ml-4 animate-in slide-in-from-top-4 fade-in duration-300">
                     <ResultCard 
                       result={{ ...parsed, analysis_id: record.id } as any} 
-                      previewUrl={parsed.ela_heatmap_full || ''} 
+                      previewUrl={parsed.ela_heatmap_full || parsed.thumbnail || ''} 
                     />
                   </div>
                 )}

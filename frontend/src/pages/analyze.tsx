@@ -18,6 +18,7 @@ export function AnalyzePage() {
   const [selectedFile, setSelectedFile] = useState<File | null>(null)
   const [previewUrl, setPreviewUrl] = useState<string>('')
   const [imageBase64, setImageBase64] = useState<string>('')
+  const [thumbnail, setThumbnail] = useState<string>('')
   const [loadingStep, setLoadingStep] = useState(0)
   const analysis = useAnalysis()
 
@@ -40,21 +41,22 @@ export function AnalyzePage() {
     return () => timers.forEach(clearTimeout)
   }, [analysis.isPending])
 
-  const handleImageReady = (file: File, base64: string, preview: string) => {
+  const handleImageReady = (file: File, base64: string, preview: string, thumb: string) => {
     setSelectedFile(file)
     setImageBase64(base64)
     setPreviewUrl(preview)
+    setThumbnail(thumb)
     analysis.reset()
   }
 
   const handleAnalyze = () => {
     if (!selectedFile) return
-    analysis.mutate({ file: selectedFile, allowScreenshot: false })
+    analysis.mutate({ file: selectedFile, allowScreenshot: false, thumbnail })
   }
 
   const handleForceAnalyze = () => {
     if (!selectedFile) return
-    analysis.mutate({ file: selectedFile, allowScreenshot: true })
+    analysis.mutate({ file: selectedFile, allowScreenshot: true, thumbnail })
   }
 
   const handleReset = () => {

@@ -22,6 +22,7 @@ class AnalysisResponse(BaseModel):
     
     # Visuais e Evidências
     ela_heatmap_full: Optional[str] = Field(None, description="Data URI do heatmap ELA em base64 para renderização imediata")
+    thumbnail: Optional[str] = Field(None, description="Miniatura leve (~5-10KB) para exibição no histórico")
     
     # Sistema Freemium (PocketBase)
     upsell_message: str = Field(..., description="Mensagem de upsell para conversão do relatório pago")

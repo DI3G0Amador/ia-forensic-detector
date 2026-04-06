@@ -7,16 +7,21 @@ export function useAnalysis() {
   const queryClient = useQueryClient()
 
   return useMutation({
-    mutationFn: async ({ file, allowScreenshot = false }: { file: File | Blob; allowScreenshot?: boolean }): Promise<AnalysisResponse> => {
+    mutationFn: async ({ file, allowScreenshot = false, thumbnail }: { file: File | Blob; allowScreenshot?: boolean; thumbnail?: string }): Promise<AnalysisResponse> => {
       try {
         if (!file || !(file instanceof Blob)) {
           throw new Error("O arquivo selecionado é inválido ou não foi carregado corretamente.");
         }
 
-        // Envia o arquivo real via multipart/form-data
-        const response = await api.postForm<AnalysisResponse>('/analysis/analyze', {
-          file: file,
-          allow_screenshot: allowScreenshot
+        const formData = new FormData()
+        formData.append('file', file)
+        formData.append('allow_screenshot', String(allowScreenshot))
+        if (thumbnail) {
+          formData.append('thumbnail', thumbnail)
+        }
+
+        const response = await api.post<AnalysisResponse>('/analysis/analyze', formData, {
+          headers: { 'Content-Type': 'multipart/form-data' },
         })
 
         if (!response.data) {
@@ -34,7 +39,6 @@ export function useAnalysis() {
           throw new Error(errorMessage || error.message || "Erro na comunicação com o servidor.");
         }
         
-        // Trata erros de conversão ou outros erros de runtime
         const message = error instanceof Error ? error.message : String(error);
         if (message.includes('convert undefined or null to object')) {
           throw new Error("Erro interno ao preparar o arquivo. Tente recarregar a página.");
@@ -43,7 +47,6 @@ export function useAnalysis() {
       }
     },
     onSuccess: (data) => {
-      // Atualiza o cache global de créditos com o valor retornado
       queryClient.setQueryData(['credits'], data.credits_remaining)
     },
     onError: (error) => {

@@ -74,8 +74,9 @@ async def get_history(credentials: HTTPAuthorizationCredentials = Depends(securi
 @limiter.limit("5/minute")
 async def analyze_endpoint(
     request: Request,
-    file: UploadFile = File(...),  # <-- A MÁGICA DO MULTIPART ACONTECE AQUI
+    file: UploadFile = File(...),
     allow_screenshot: bool = Form(False),
+    thumbnail: str = Form(""),
     credentials: HTTPAuthorizationCredentials = Depends(security),
 ) -> AnalysisResponse:
     """
@@ -112,25 +113,36 @@ async def analyze_endpoint(
         try:
             # Lê os bytes puros da memória
             t_read = perf_counter()
-            if getattr(file, "size", None) is not None and getattr(file, "size") > 100 * 1024 * 1024:
-                 raise HTTPException(status_code=413, detail="Tamanho de arquivo excede o limite de 100MB.")
+            if (
+                getattr(file, "size", None) is not None
+                and getattr(file, "size") > 100 * 1024 * 1024
+            ):
+                raise HTTPException(
+                    status_code=413,
+                    detail="Tamanho de arquivo excede o limite de 100MB.",
+                )
             image_bytes = await file.read()
             if len(image_bytes) > 100 * 1024 * 1024:
-                 raise HTTPException(status_code=413, detail="Tamanho de arquivo excede o limite de 100MB.")
+                raise HTTPException(
+                    status_code=413,
+                    detail="Tamanho de arquivo excede o limite de 100MB.",
+                )
             timing_ms["file_read"] = (perf_counter() - t_read) * 1000
 
             # Passa os bytes crus diretamente para o nosso motor calibrado
             t_forensic = perf_counter()
-            result = await asyncio.to_thread(analyze_image, image_bytes, allow_screenshot)
+            result = await asyncio.to_thread(
+                analyze_image, image_bytes, allow_screenshot
+            )
             timing_ms["forensic"] = (perf_counter() - t_forensic) * 1000
 
             fake_score = result.get("fake_score", 0.0)
             classification = result.get("classification", "Incerto")
         except ValueError as e:
             raise HTTPException(status_code=400, detail=str(e))
-            
+
         requires_confirmation = result.get("requires_confirmation", False)
-        
+
         # Se precisar de confirmação, short-circuit
         if requires_confirmation:
             return AnalysisResponse(
@@ -153,6 +165,7 @@ async def analyze_endpoint(
                 is_screenshot=True,
                 requires_confirmation=True,
                 screenshot_reason=result.get("screenshot_reason"),
+                thumbnail=thumbnail,
             )
 
         is_ia = classification == "Provável IA"
@@ -218,12 +231,18 @@ async def analyze_endpoint(
             is_screenshot=result.get("is_screenshot", False),
             requires_confirmation=False,
             screenshot_reason=result.get("screenshot_reason"),
+            thumbnail=thumbnail,
         )
 
         # 7. Salvar log no banco (não é mais fire-and-forget, precisamos do ID para o PDF)
         t_persist = perf_counter()
         analysis_id = await save_analysis_log(
-            client, user_id, analysis_response.model_dump(), is_ia, authorization
+            client,
+            user_id,
+            analysis_response.model_dump(),
+            is_ia,
+            authorization,
+            thumbnail,
         )
         timing_ms["persist"] = (perf_counter() - t_persist) * 1000
         analysis_response.analysis_id = analysis_id

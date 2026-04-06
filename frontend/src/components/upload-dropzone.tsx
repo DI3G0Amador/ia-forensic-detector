@@ -1,9 +1,10 @@
 import { useCallback, useState, useRef } from 'react'
 import { Upload, Image as ImageIcon, X } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
+import { generateThumbnail } from '@/lib/thumbnail'
 
 interface UploadDropzoneProps {
-  onImageReady: (file: File, base64: string, preview: string) => void
+  onImageReady: (file: File, base64: string, preview: string, thumbnail: string) => void
   disabled?: boolean
 }
 
@@ -17,7 +18,7 @@ export function UploadDropzone({ onImageReady, disabled }: UploadDropzoneProps) 
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   const processFile = useCallback(
-    (file: File) => {
+    async (file: File) => {
       setError(null)
 
       if (!ACCEPTED_TYPES.includes(file.type)) {
@@ -31,13 +32,13 @@ export function UploadDropzone({ onImageReady, disabled }: UploadDropzoneProps) 
       }
 
       const reader = new FileReader()
-      reader.onload = () => {
+      reader.onload = async () => {
         const dataUrl = reader.result as string
         setPreview(dataUrl)
 
-        // Extrai a parte base64 pura (sem o prefixo data:image/...;base64,)
         const base64 = dataUrl.split(',')[1]
-        onImageReady(file, base64, dataUrl)
+        const thumbnail = await generateThumbnail(file)
+        onImageReady(file, base64, dataUrl, thumbnail)
       }
       reader.readAsDataURL(file)
     },

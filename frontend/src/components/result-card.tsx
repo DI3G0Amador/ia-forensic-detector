@@ -294,7 +294,7 @@ export function ResultCard({ result, previewUrl }: ResultCardProps) {
               </p>
               <div className="rounded-lg overflow-hidden" style={{ border: '1px solid var(--color-border-subtle)' }}>
                 <img
-                  src={previewUrl}
+                  src={previewUrl || result.thumbnail || ''}
                   alt="Imagem original enviada para análise"
                   className="w-full object-contain max-h-[300px]"
                   style={{ background: 'var(--color-bg-secondary)' }}
@@ -314,6 +314,23 @@ export function ResultCard({ result, previewUrl }: ResultCardProps) {
                 />
               </div>
             </div>
+          </div>
+        </motion.div>
+      )}
+
+      {/* Thumbnail da imagem original (para histórico sem heatmap) */}
+      {!result.ela_heatmap_full && result.thumbnail && (
+        <motion.div variants={itemVariants} className="card p-6">
+          <h3 className="text-sm font-semibold mb-4" style={{ color: 'var(--color-text-secondary)' }}>
+            Imagem Analisada
+          </h3>
+          <div className="rounded-lg overflow-hidden" style={{ border: '1px solid var(--color-border-subtle)' }}>
+            <img
+              src={result.thumbnail}
+              alt="Imagem original analisada"
+              className="w-full object-contain max-h-[300px]"
+              style={{ background: 'var(--color-bg-secondary)' }}
+            />
           </div>
         </motion.div>
       )}

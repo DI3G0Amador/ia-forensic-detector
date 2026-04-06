@@ -24,6 +24,7 @@ export interface AnalysisResponse {
 
   // Visuais
   ela_heatmap_full: string | null // Data URI base64 pronto para tag <img>
+  thumbnail: string | null // Miniatura leve (~3KB) para exibição no histórico
 
   // CrewAI / Sistema Multi-Agentes
   supervisor_explanation?: string | null
