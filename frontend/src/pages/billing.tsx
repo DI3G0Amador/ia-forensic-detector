@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Loader2, QrCode, Copy, BadgeInfo, X, ShieldAlert, CreditCard, Calendar, Ban, ChevronDown, ChevronUp, Receipt } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
@@ -81,6 +81,8 @@ export function BillingPage() {
   const [cpfCnpj, setCpfCnpj] = useState('')
   const [showCancelModal, setShowCancelModal] = useState(false)
   const [showHistory, setShowHistory] = useState(false)
+  const [cpfShake, setCpfShake] = useState(false)
+  const cpfInputRef = useRef<HTMLInputElement>(null)
 
   const catalogQuery = useQuery({
     queryKey: ['billing-catalog'],
@@ -113,6 +115,8 @@ export function BillingPage() {
     mutationFn: async (planId: PlanId) => {
       const normalized = normalizeCpfCnpj(cpfCnpj)
       if (!isValidCpfCnpj(normalized)) {
+        cpfInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+        setTimeout(() => { cpfInputRef.current?.focus(); setCpfShake(true); setTimeout(() => setCpfShake(false), 600) }, 400)
         throw new Error('Informe CPF/CNPJ válido para gerar cobrança da assinatura.')
       }
       const res = await api.post<CheckoutResponse>(`/payments/subscribe/${planId}`, { cpf_cnpj: normalized })
@@ -125,6 +129,8 @@ export function BillingPage() {
     mutationFn: async (packId: string) => {
       const normalized = normalizeCpfCnpj(cpfCnpj)
       if (!isValidCpfCnpj(normalized)) {
+        cpfInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+        setTimeout(() => { cpfInputRef.current?.focus(); setCpfShake(true); setTimeout(() => setCpfShake(false), 600) }, 400)
         throw new Error('Informe CPF/CNPJ válido para gerar cobrança do pacote.')
       }
       const res = await api.post<CheckoutResponse>(`/payments/buy-credits/${packId}`, { cpf_cnpj: normalized })
@@ -267,18 +273,28 @@ export function BillingPage() {
           </>
         )}
 
-        <div className="mt-4 rounded-lg border p-3" style={{ borderColor: 'var(--color-border-subtle)' }}>
-          <p className="text-xs uppercase mb-2" style={{ color: 'var(--color-text-muted)' }}>
-            Documento para cobrança (CPF/CNPJ)
+        <div
+          className={`mt-4 rounded-lg border p-3 transition-all duration-300${cpfShake ? ' ring-2 ring-red-500/50' : ''}`}
+          style={{
+            borderColor: cpfShake ? 'var(--color-danger)' : 'var(--color-border-subtle)',
+            animation: cpfShake ? 'shake 0.5s ease-in-out' : 'none',
+          }}
+        >
+          <p className="text-xs uppercase mb-2" style={{ color: cpfShake ? 'var(--color-danger)' : 'var(--color-text-muted)' }}>
+            {cpfShake ? '⚠️ Preencha o documento antes de comprar' : 'Documento para cobrança (CPF/CNPJ)'}
           </p>
           <input
+            ref={cpfInputRef}
             value={cpfCnpj}
             onChange={(e) => setCpfCnpj(formatCpfCnpj(e.target.value))}
             placeholder="Digite CPF ou CNPJ"
             inputMode="numeric"
             maxLength={18}
             className="w-full px-3 py-2 rounded-lg bg-[var(--color-bg-primary)] border border-[var(--color-border-default)] text-sm"
-            style={{ color: 'var(--color-text-primary)' }}
+            style={{
+              color: 'var(--color-text-primary)',
+              borderColor: cpfShake ? 'var(--color-danger)' : undefined,
+            }}
           />
         </div>
       </div>

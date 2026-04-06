@@ -316,6 +316,16 @@
     box-shadow: 0 0 12px var(--color-warning-glow);
   }
 
+  /* Shake animation — CPF validation */
+  @keyframes shake {
+    0%, 100% { transform: translateX(0); }
+    15% { transform: translateX(-6px); }
+    30% { transform: translateX(5px); }
+    45% { transform: translateX(-4px); }
+    60% { transform: translateX(3px); }
+    75% { transform: translateX(-2px); }
+  }
+
   /* Scan animation — neon line */
   @keyframes scan-line {
     0% { top: 0%; opacity: 1; }
