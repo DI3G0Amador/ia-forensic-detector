@@ -12,9 +12,11 @@ interface AuthState {
   token: string | null
   isAuthenticated: boolean
   isLoading: boolean
+  isGoogleLoading: boolean
   error: string | null
 
   login: (email: string, password: string) => Promise<void>
+  loginWithGoogle: () => Promise<void>
   register: (name: string, email: string, password: string) => Promise<void>
   logout: () => void
   restoreSession: () => void
@@ -26,6 +28,7 @@ export const useAuthStore = create<AuthState>((set) => ({
   token: null,
   isAuthenticated: false,
   isLoading: false,
+  isGoogleLoading: false,
   error: null,
 
   login: async (email: string, password: string) => {
@@ -47,6 +50,43 @@ export const useAuthStore = create<AuthState>((set) => ({
       set({
         error: 'Email ou senha inválidos',
         isLoading: false,
+      })
+    }
+  },
+
+  loginWithGoogle: async () => {
+    set({ isGoogleLoading: true, error: null })
+    try {
+      const authData = await pb.collection('users').authWithOAuth2({ provider: 'google' })
+      const user: User = {
+        id: authData.record.id,
+        email: authData.record.email,
+        name: authData.record.name ?? authData.meta?.name ?? '',
+      }
+      const token = authData.token
+
+      // Se o nome veio do Google e ainda não estava salvo, atualiza
+      if (!authData.record.name && authData.meta?.name) {
+        try {
+          await pb.collection('users').update(user.id, { name: authData.meta.name })
+          user.name = authData.meta.name
+        } catch { /* silently ignore */ }
+      }
+
+      localStorage.setItem('auth_token', token)
+      localStorage.setItem('auth_user', JSON.stringify(user))
+
+      set({ user, token, isAuthenticated: true, isGoogleLoading: false })
+    } catch (err: unknown) {
+      // Ignora se o usuário fechou o popup
+      const message = err instanceof Error ? err.message : ''
+      if (message.includes('cancelled') || message.includes('popup')) {
+        set({ isGoogleLoading: false })
+        return
+      }
+      set({
+        error: 'Falha ao entrar com Google. Tente novamente.',
+        isGoogleLoading: false,
       })
     }
   },
