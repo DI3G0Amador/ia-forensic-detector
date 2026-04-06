@@ -54,8 +54,8 @@ services:
       - ./frontend:/app
       - /app/node_modules # Volume anônimo para proteger os módulos internos
     environment:
-      - VITE_API_URL=http://api.explorai-forense.com.br
-      - VITE_POCKETBASE_URL=http://pb.explorai-forense.com.br
+      - VITE_API_URL=https://api.explorai-forense.com.br
+      - VITE_POCKETBASE_URL=https://pb.explorai-forense.com.br
     depends_on:
       - backend
     command: pnpm dev --host 0.0.0.0
