@@ -9,6 +9,7 @@ from .ml_service import predict_image_ai
 from tools.cmfd_tool import analyze_cloning_cmfd
 from tools.biometria_tool import analyze_anatomy
 from tools.metadata_tool import run_metadata_analysis
+from tools.screenshot_tool import analyze_screenshot
 
 # Limite máximo de dimensão para as análises matemáticas pesadas (evitar OOM)
 MAX_IMAGE_DIMENSION = 4096
@@ -134,8 +135,9 @@ def detect_beauty_filter(hsv_array: np.ndarray) -> bool:
     return False
 
 
-def analyze_image(image_data: bytes | str) -> dict:
-    """Pipeline forense principal. Suporta Base64 (testes) e Bytes puros (API Multipart)."""
+def analyze_image(image_data: bytes | str, allow_screenshot: bool = False) -> dict:
+    """Pipeline forense principal. Suporta Base64 (testes) e Bytes puros (API Multipart).
+       Se allow_screenshot for False e detectar screenshot, aborta e pede confirmação."""
     try:
         # Resolve a compatibilidade retroativa para não quebrar seus scripts de teste
         if isinstance(image_data, str):
@@ -148,17 +150,39 @@ def analyze_image(image_data: bytes | str) -> dict:
         img = Image.open(io.BytesIO(image_bytes))
         width, height = img.size
 
+        # Detecção de Screenshot (Sprint 12)
+        is_screenshot, scr_reason, scr_metrics = analyze_screenshot(img)
+        
+        # Se for print (ou ruído zero físico) e o usuário não autorizou ainda
+        if is_screenshot and not allow_screenshot:
+            return {
+                "fake_score": 0.0,
+                "classification": "Incerto",
+                "message": f"Pre-Check: Imagem é uma Captura de Tela ({scr_reason}). Precisa confirmar para continuar.",
+                "is_screenshot": True,
+                "requires_confirmation": True,
+                "screenshot_reason": scr_reason,
+            }
+
         # FASE 1: Metadados (Short-Circuit)
         has_camera_exif, has_ai_signature = extract_metadata_flags(img)
 
+        # Se for IA assinada, retorna de cara
         if has_ai_signature:
             return {
                 "fake_score": 0.99,
                 "classification": "Provável IA",
                 "message": "Assinatura de IA encontrada nos metadados.",
+                "is_screenshot": False,
             }
 
-        ela_score, ela_base64 = simple_ela(img)
+        if is_screenshot:
+            # Em prints, ELA é mais sensível (menos atrito na fórmula)
+            ela_score, ela_base64 = simple_ela(img)
+            ela_weight = min(1.0, ela_score)
+        else:
+            ela_score, ela_base64 = simple_ela(img)
+            ela_weight = min(1.0, ela_score / 2.0)
 
         # FASE 2: Análises Físicas em Resolução Original ou Crop de Segurança
         img_for_physics = img
@@ -212,9 +236,6 @@ def analyze_image(image_data: bytes | str) -> dict:
         is_low_light = avg_brightness < 70.0
 
         var_score = min(1.0, brightness_var / 12000.0)
-        ela_weight = min(
-            1.0, ela_score / 2.0
-        )  # Revertido para /2.0 (Equilíbrio melhor)
         entropy_score = min(1.0, entropia_approx / 110.0)
 
         # Limiares de ruído físico
@@ -222,30 +243,27 @@ def analyze_image(image_data: bytes | str) -> dict:
         SAFE_CFA = 10.0 if is_low_light else 15.0
 
         # Porto Seguro EXTREMO (REFORÇADO)
-        # Se tem EXIF ou ruído PRNU alto (típico de câmera real), é real.
-        # REGRA CRÍTICA: ELA Alto (> 0.80) invalida o Porto Seguro (IA que tenta emular ruído)
         porto_seguro_real = False
         is_safe_ela = ela_score < 0.70
 
-        if has_camera_exif and is_safe_ela:
-            porto_seguro_real = True
-        elif prnu_noise_var > 8.0 and ela_score < 0.50:
-            # Sem EXIF, ruído PRNU moderado só é seguro se a compressão for extremamente orgânica
-            porto_seguro_real = True
+        if not is_screenshot:
+            if has_camera_exif and is_safe_ela:
+                porto_seguro_real = True
+            elif prnu_noise_var > 8.0 and ela_score < 0.50:
+                porto_seguro_real = True
 
         phase3_penalty = 0.0
-        if prnu_noise_var < 1.1:
-            phase3_penalty += 0.20
-        elif prnu_noise_var < 2.2:
-            phase3_penalty += 0.10
+        if not is_screenshot:
+            if prnu_noise_var < 1.1:
+                phase3_penalty += 0.20
+            elif prnu_noise_var < 2.2:
+                phase3_penalty += 0.10
 
         if ela_score > 0.80:  # Muito sensível a IA
             phase3_penalty += 0.20
 
-        # SPRINT 11: Caça-Camaleão — IA que imita ruído de sensor mas esquece o Bayer
-        # Se CFA < 3.0 (sem padrão de filtro Bayer real) E ELA na zona vermelha moderada,
-        # temos uma IA sofisticada que injetou PRNU falso para enganar o ViT e o Porto Seguro.
-        if cfa_gradient < 3.0 and ela_score >= 0.60 and not has_camera_exif:
+        # SPRINT 11: Caça-Camaleão
+        if not is_screenshot and cfa_gradient < 3.0 and ela_score >= 0.60 and not has_camera_exif:
             phase3_penalty += 0.25
 
         if entropia_approx < 50.0 and effective_ml > 0.65 and not has_beauty_filter:
@@ -253,7 +271,7 @@ def analyze_image(image_data: bytes | str) -> dict:
 
         # Bônus por evidência de mundo real
         real_evidence_bonus = 0.15 if has_beauty_filter else 0.0
-        if prnu_noise_var > 22.0:
+        if not is_screenshot and prnu_noise_var > 22.0:
             real_evidence_bonus += 0.15
         if has_camera_exif:
             real_evidence_bonus += 0.15
@@ -283,6 +301,12 @@ def analyze_image(image_data: bytes | str) -> dict:
                 disqualified_tests.append(
                     "Luminance Variance (Desqualificado frente ao Certificado EXIF Original)"
                 )
+                
+        # Zera os ruídos físicos se for Screenshot
+        if is_screenshot:
+            fft_weight = 0.0
+            var_weight = 0.0
+            disqualified_tests.append("Noise/FFT Specialist (Desabilitado - Motivo: Print de Tela detectado)")
 
         # Cálculo da base estatística com Pesos Dinâmicos Filtrados
         base_stat_score = (
@@ -318,6 +342,10 @@ def analyze_image(image_data: bytes | str) -> dict:
                 ml_weight = 0.70
             else:
                 ml_weight = 0.45
+                
+            # Fluxo Otimizado para Screenshot: ML + Anatomia governam
+            if is_screenshot:
+                ml_weight = min(0.90, ml_weight * 1.50)  # +50% no papel do ML
 
             fake_score = ml_weight * raw_ml_score + (1 - ml_weight) * base_stat_score
 
@@ -402,6 +430,10 @@ def analyze_image(image_data: bytes | str) -> dict:
             "absolute_trigger": absolute_trigger,  # Usado pelo CrewAI Supervisor
             "is_forced": False,  # Removido o threshold estrito anterior, a hierarquia atua.
             "disqualified_tests": disqualified_tests,  # Sprint 10
+            "is_screenshot": is_screenshot,
+            "requires_confirmation": False,
+            "screenshot_reason": scr_reason if is_screenshot else "",
+            "message": "Análise otimizada aplicada por detecção de print de tela." if is_screenshot else "",
             "ela_heatmap_full": f"data:image/jpeg;base64,{ela_base64}"
             if ela_base64
             else "",

@@ -7,7 +7,7 @@ export function useAnalysis() {
   const queryClient = useQueryClient()
 
   return useMutation({
-    mutationFn: async (file: File | Blob): Promise<AnalysisResponse> => {
+    mutationFn: async ({ file, allowScreenshot = false }: { file: File | Blob; allowScreenshot?: boolean }): Promise<AnalysisResponse> => {
       try {
         if (!file || !(file instanceof Blob)) {
           throw new Error("O arquivo selecionado é inválido ou não foi carregado corretamente.");
@@ -15,7 +15,8 @@ export function useAnalysis() {
 
         // Envia o arquivo real via multipart/form-data
         const response = await api.postForm<AnalysisResponse>('/analysis/analyze', {
-          file: file 
+          file: file,
+          allow_screenshot: allowScreenshot
         })
 
         if (!response.data) {

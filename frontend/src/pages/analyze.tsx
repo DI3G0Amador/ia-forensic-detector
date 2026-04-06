@@ -49,7 +49,12 @@ export function AnalyzePage() {
 
   const handleAnalyze = () => {
     if (!selectedFile) return
-    analysis.mutate(selectedFile)
+    analysis.mutate({ file: selectedFile, allowScreenshot: false })
+  }
+
+  const handleForceAnalyze = () => {
+    if (!selectedFile) return
+    analysis.mutate({ file: selectedFile, allowScreenshot: true })
   }
 
   const handleReset = () => {
@@ -89,7 +94,7 @@ export function AnalyzePage() {
         )}
       </div>
 
-      {/* Upload area (oculta quando há resultado) */}
+      {/* Upload area (oculta quando há resultado ou modal ativo) */}
       {!analysis.data && !analysis.isPending && (
         <>
           <UploadDropzone onImageReady={handleImageReady} disabled={analysis.isPending} />
@@ -103,6 +108,50 @@ export function AnalyzePage() {
             </button>
           )}
         </>
+      )}
+
+      {/* Modal Screenshot Pre-Check */}
+      {analysis.data?.requires_confirmation && (
+        <div className="card p-6" style={{ background: 'var(--color-bg-elevated)', border: '1px solid var(--color-warning)' }}>
+          <div className="flex items-center gap-3 mb-4">
+            <div className="w-10 h-10 rounded-full flex items-center justify-center shrink-0" style={{ background: 'var(--color-warning-glow)' }}>
+              <span className="text-xl">⚠️</span>
+            </div>
+            <div>
+              <h2 className="text-lg font-bold" style={{ color: 'var(--color-warning)' }}>Atenção: Print de Tela Detectado</h2>
+              <p className="text-sm" style={{ color: 'var(--color-text-muted)' }}>{analysis.data.screenshot_reason}</p>
+            </div>
+          </div>
+          
+          <div className="space-y-4 mb-6">
+            <p style={{ color: 'var(--color-text-primary)' }}>
+              Esta imagem parece ser uma captura de tela (screenshot). Prints removem evidências físicas importantes, como o ruído do sensor da câmera e metadados microscópicos.
+            </p>
+            <p style={{ color: 'var(--color-text-secondary)' }}>
+              Se você prosseguir, faremos uma <b>Análise Otimizada para Prints</b>, focando mais na anatomia e inteligência artificial do que na matriz de pixels. 
+            </p>
+            <div className="p-3 rounded-lg text-sm" style={{ background: 'var(--color-success-glow)', border: '1px solid rgba(0, 180, 255, 0.3)', color: 'var(--color-success)' }}>
+              💡 <b>Garantia:</b> Você só consumirá 1 crédito se o veredito final for que a imagem contém Inteligência Artificial. Se for inconclusivo ou real, não custará nada.
+            </div>
+          </div>
+
+          <div className="flex gap-4">
+            <button
+              onClick={handleReset}
+              className="flex-1 py-3 px-4 rounded-lg text-sm font-semibold border transition-all cursor-pointer hover:bg-[var(--color-bg-secondary)]"
+              style={{ borderColor: 'var(--color-border-default)', color: 'var(--color-text-primary)' }}
+            >
+              Cancelar e Enviar Original
+            </button>
+            <button
+              onClick={handleForceAnalyze}
+              className="flex-1 py-3 px-4 rounded-lg text-sm font-semibold transition-all cursor-pointer shadow-lg"
+              style={{ background: 'var(--color-warning)', color: '#000' }}
+            >
+              Prosseguir Otimizado
+            </button>
+          </div>
+        </div>
       )}
 
       {/* Loading: Skeleton loader resembling ResultCard */}
@@ -188,7 +237,9 @@ export function AnalyzePage() {
       )}
 
       {/* Result */}
-      {analysis.data && <ResultCard result={analysis.data} previewUrl={previewUrl} />}
+      {analysis.data && !analysis.data.requires_confirmation && (
+        <ResultCard result={analysis.data} previewUrl={previewUrl} />
+      )}
     </div>
   )
 }

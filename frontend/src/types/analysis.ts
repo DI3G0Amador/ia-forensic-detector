@@ -17,6 +17,11 @@ export interface AnalysisResponse {
   absolute_trigger?: string | null // Gatilho que travou a decisão (T1)
   disqualified_tests?: string[] | null // Testes anulados por serem outliers
 
+  // Detecção de Screenshot (Sprint 12)
+  is_screenshot?: boolean
+  requires_confirmation?: boolean
+  screenshot_reason?: string | null
+
   // Visuais
   ela_heatmap_full: string | null // Data URI base64 pronto para tag <img>
 

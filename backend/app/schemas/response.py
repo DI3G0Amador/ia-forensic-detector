@@ -7,6 +7,11 @@ class AnalysisResponse(BaseModel):
     classification_text: str = Field(..., description="Texto descritivo da classificação")
     classification: str = Field(..., description="Classificação categórica: 'Provável IA', 'Provável real' ou 'Incerto'")
     
+    # Detecção de Screenshot (Sprint 12)
+    is_screenshot: bool = Field(False, description="Verdadeiro se for um print de tela detectado")
+    requires_confirmation: bool = Field(False, description="Verdadeiro se requer confirmação do usuário (Pre-Check)")
+    screenshot_reason: Optional[str] = Field(None, description="Motivo pelo qual a imagem foi classificada como print")
+
     # Métricas forenses físicas e neurais
     received_size: str = Field(..., description="Dimensões originais da evidência (LxA)")
     ela_score: float = Field(..., description="Índice de anomalia de compressão (Error Level Analysis)")

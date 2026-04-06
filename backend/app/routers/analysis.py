@@ -1,7 +1,7 @@
 import asyncio
 import logging
 from time import perf_counter
-from fastapi import APIRouter, HTTPException, Request, Depends, UploadFile, File
+from fastapi import APIRouter, HTTPException, Request, Depends, UploadFile, File, Form
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from slowapi import Limiter
 from slowapi.util import get_remote_address
@@ -75,6 +75,7 @@ async def get_history(credentials: HTTPAuthorizationCredentials = Depends(securi
 async def analyze_endpoint(
     request: Request,
     file: UploadFile = File(...),  # <-- A MÁGICA DO MULTIPART ACONTECE AQUI
+    allow_screenshot: bool = Form(False),
     credentials: HTTPAuthorizationCredentials = Depends(security),
 ) -> AnalysisResponse:
     """
@@ -120,13 +121,39 @@ async def analyze_endpoint(
 
             # Passa os bytes crus diretamente para o nosso motor calibrado
             t_forensic = perf_counter()
-            result = await asyncio.to_thread(analyze_image, image_bytes)
+            result = await asyncio.to_thread(analyze_image, image_bytes, allow_screenshot)
             timing_ms["forensic"] = (perf_counter() - t_forensic) * 1000
 
             fake_score = result.get("fake_score", 0.0)
             classification = result.get("classification", "Incerto")
         except ValueError as e:
             raise HTTPException(status_code=400, detail=str(e))
+            
+        requires_confirmation = result.get("requires_confirmation", False)
+        
+        # Se precisar de confirmação, short-circuit
+        if requires_confirmation:
+            return AnalysisResponse(
+                ia_probability_percent=0.0,
+                classification_text="Requer Confirmação",
+                classification=classification,
+                # Fallback values for required fields
+                received_size=result.get("received_size", "?x?"),
+                ela_score=0.0,
+                prnu_var=0.0,
+                cfa_grad=0.0,
+                ml_score=0.0,
+                fake_score=0.0,
+                upsell_message="",
+                credits_remaining=credits_left,
+                reports_remaining=reports_left,
+                credit_used=False,
+                credit_message="Análise pausada. Nenhum crédito consumido.",
+                plan=plan,
+                is_screenshot=True,
+                requires_confirmation=True,
+                screenshot_reason=result.get("screenshot_reason"),
+            )
 
         is_ia = classification == "Provável IA"
         credit_used = False
@@ -188,6 +215,9 @@ async def analyze_endpoint(
             supervisor_confidence=supervisor_confidence,
             supervisor_justification=supervisor_justification,
             agent_reports=agent_reports_data,
+            is_screenshot=result.get("is_screenshot", False),
+            requires_confirmation=False,
+            screenshot_reason=result.get("screenshot_reason"),
         )
 
         # 7. Salvar log no banco (não é mais fire-and-forget, precisamos do ID para o PDF)
