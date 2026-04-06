@@ -328,6 +328,10 @@ def analyze_image(image_data: bytes | str) -> dict:
             # CAÇA-FANTASMA: Filtro de Ruído Sintético (Fake Film Grain de Midjourney/SD)
             # IA enche a imagem de ruído granulado (PRNU > 6.0) para parecer analógica e enganar o ViT.
             # Mas a IA não possui filtro Bayer físico, então o CFA continua liso (< 3.0).
+            if prnu_noise_var > 6.0 and cfa_gradient < 3.0 and not has_camera_exif:
+                porto_seguro_real = False  # Revoga o porto seguro falso
+                fake_score = max(fake_score, 0.75) # Puxa pro lado da IA
+
         # Aplicação final do Porto Seguro
         if porto_seguro_real:
             # CAP para fotos reais comprovadas pela física (força Fake Score para Real)

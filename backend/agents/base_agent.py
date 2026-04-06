@@ -40,7 +40,7 @@ def create_groq_llm(
     cerebras_key = settings.CEREBRAS_API_KEY or os.environ.get("CEREBRAS_API_KEY", "")
     groq_key = settings.GROQ_API_KEY or os.environ.get("GROQ_API_KEY", "")
 
-    cerebras_model = settings.CEREBRAS_MODEL or "llama-3.1-8b"
+    cerebras_model = settings.CEREBRAS_MODEL or "llama3.1-8b"
     groq_model = model or settings.GROQ_MODEL or "llama-3.3-70b-versatile"
 
     # Tenta Cerebras primeiro
