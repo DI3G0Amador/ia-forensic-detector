@@ -13,7 +13,7 @@ logger = logging.getLogger(__name__)
 
 # Configurações Asaas
 ASAAS_URL = settings.ASAAS_BASE_URL
-ASAAS_API_KEY = settings.ASAAS_API_KEY  # Deve estar no .env
+ASAAS_API_KEY = settings.ASAAS_API_KEY.replace('$$', '$') if settings.ASAAS_API_KEY else ""
 
 
 class AsaasService:
