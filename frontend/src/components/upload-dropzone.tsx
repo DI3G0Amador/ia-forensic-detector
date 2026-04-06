@@ -7,7 +7,7 @@ interface UploadDropzoneProps {
   disabled?: boolean
 }
 
-const MAX_SIZE_MB = 7.5
+const MAX_SIZE_MB = 20
 const ACCEPTED_TYPES = ['image/jpeg', 'image/png', 'image/webp']
 
 export function UploadDropzone({ onImageReady, disabled }: UploadDropzoneProps) {
