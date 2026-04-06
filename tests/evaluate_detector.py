@@ -60,7 +60,8 @@ def analyze_local_image(image_path: Path):
     with open(image_path, "rb") as f:
         img_bytes = f.read()
     
-    result = analyze_image(img_bytes)
+    # Passamos allow_screenshot=True para que o teste prossiga sem travar no Pre-Check
+    result = analyze_image(img_bytes, allow_screenshot=True)
     return result
 
 
@@ -129,6 +130,8 @@ def main():
                 "cfa_grad": api_result.get("cfa_grad", 0),
                 "cmfd_features": api_result.get("cmfd_features", 0),
                 "anatomy_score": api_result.get("anatomy_score", 0),
+                "is_screenshot": api_result.get("is_screenshot", False),
+                "screenshot_reason": api_result.get("screenshot_reason", ""),
                 "absolute_trigger": api_result.get("absolute_trigger", ""),
                 "disqualified_tests": " | ".join(api_result.get("disqualified_tests", [])),
             }

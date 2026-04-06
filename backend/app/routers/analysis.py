@@ -112,11 +112,11 @@ async def analyze_endpoint(
         try:
             # Lê os bytes puros da memória
             t_read = perf_counter()
-            if getattr(file, "size", None) is not None and getattr(file, "size") > 50 * 1024 * 1024:
-                 raise HTTPException(status_code=413, detail="Tamanho de arquivo excede o limite de 50MB.")
+            if getattr(file, "size", None) is not None and getattr(file, "size") > 100 * 1024 * 1024:
+                 raise HTTPException(status_code=413, detail="Tamanho de arquivo excede o limite de 100MB.")
             image_bytes = await file.read()
-            if len(image_bytes) > 50 * 1024 * 1024:
-                 raise HTTPException(status_code=413, detail="Tamanho de arquivo excede o limite de 50MB.")
+            if len(image_bytes) > 100 * 1024 * 1024:
+                 raise HTTPException(status_code=413, detail="Tamanho de arquivo excede o limite de 100MB.")
             timing_ms["file_read"] = (perf_counter() - t_read) * 1000
 
             # Passa os bytes crus diretamente para o nosso motor calibrado

@@ -98,7 +98,7 @@ def _get_face_landmarker():
                 min_face_detection_confidence=0.5,
                 min_face_presence_confidence=0.5,
                 min_tracking_confidence=0.5,
-                output_face_blendshapes=False,
+                output_face_blendshapes=True,
                 output_facial_transformation_matrixes=False,
             )
             _LANDMARKER = mp_vision.FaceLandmarker.create_from_options(options)
@@ -118,6 +118,10 @@ def _get_iris_metrics(landmarks, iris_indices: list[int], width: int, height: in
     circularity = width_i / height_i if height_i > 0 else 0.0
     radius = (width_i + height_i) / 4.0
     return radius, circularity
+
+def _dist3d(lm1, lm2):
+    return np.sqrt((lm1.x - lm2.x)**2 + (lm1.y - lm2.y)**2 + (lm1.z - lm2.z)**2)
+
 
 
 def analyze_anatomy(img: Image.Image) -> AgentReport:
@@ -172,42 +176,88 @@ def analyze_anatomy(img: Image.Image) -> AgentReport:
             landmarks, RIGHT_IRIS, width, height
         )
 
-        if left_radius < 1.0 or right_radius < 1.0:
-            return AgentReport(
-                agent_name="Facial Anatomy Specialist",
-                score=0.5,
-                confidence=0,
-                explanation="Rosto de perfil ou olhos muito pequenos para verificacao de micro-anatomia generativa.",
-                raw_metrics={"left_radius": left_radius, "right_radius": right_radius},
+        # Simetria Global 3D (Distâncias em relação ao nariz)
+        d_eye_left = _dist3d(landmarks[1], landmarks[33])
+        d_eye_right = _dist3d(landmarks[1], landmarks[263])
+        sym_eye = abs(d_eye_left - d_eye_right) / max((d_eye_left + d_eye_right) / 2, 1e-6) * 100
+
+        d_mouth_left = _dist3d(landmarks[1], landmarks[61])
+        d_mouth_right = _dist3d(landmarks[1], landmarks[291])
+        sym_mouth = abs(d_mouth_left - d_mouth_right) / max((d_mouth_left + d_mouth_right) / 2, 1e-6) * 100
+
+        d_ear_left = _dist3d(landmarks[1], landmarks[234])
+        d_ear_right = _dist3d(landmarks[1], landmarks[454])
+        sym_ear = abs(d_ear_left - d_ear_right) / max((d_ear_left + d_ear_right) / 2, 1e-6) * 100
+
+        global_symmetry_diff = (sym_eye + sym_mouth + sym_ear) / 3.0
+
+        # Análise de Blendshapes Contraditórios/Irreais
+        blendshape_penalty = 0.0
+        if result.face_blendshapes and len(result.face_blendshapes) > 0:
+            b_dict = {b.category_name: b.score for b in result.face_blendshapes[0]}
+            
+            # Checa sorrisos (Smile) vs Relaxamento - se ambos estão ativos é impossível
+            # Não fazemos bloqueios agressivos, mas punimos contradições bizarras.
+            mouth_smile = max(b_dict.get('mouthSmileLeft', 0), b_dict.get('mouthSmileRight', 0))
+            jaw_open = b_dict.get('jawOpen', 0)
+            mouth_close = b_dict.get('mouthClose', 0)
+            
+            if jaw_open > 0.5 and mouth_close > 0.5: 
+                blendshape_penalty += 0.3
+            
+            if abs(b_dict.get('mouthSmileLeft', 0) - b_dict.get('mouthSmileRight', 0)) > 0.5:
+                blendshape_penalty += 0.2
+
+        has_iris = left_radius >= 1.0 and right_radius >= 1.0
+        
+        iris_symmetry_diff_percent = 0.0
+        worst_circularity_error = 0.0
+        
+        if has_iris:
+            iris_symmetry_diff_percent = (
+                abs(left_radius - right_radius) / max(left_radius, right_radius) * 100.0
+            )
+            worst_circularity_error = (
+                max(abs(1.0 - left_circ), abs(1.0 - right_circ)) * 100.0
             )
 
-        symmetry_diff_percent = (
-            abs(left_radius - right_radius) / max(left_radius, right_radius) * 100.0
-        )
-        worst_circularity_error = (
-            max(abs(1.0 - left_circ), abs(1.0 - right_circ)) * 100.0
-        )
-
-        anomaly_score = 0.5
+        anomaly_score = 0.2
         confidence = 0
-        details = ""
-
-        if symmetry_diff_percent > 30.0 or worst_circularity_error > 25.0:
-            anomaly_score = 0.95
+        details = "Análise anatômica base sem falhas graves evidentes."
+        
+        # Ponderação Combinada
+        if has_iris:
             confidence = 90
-            details = "Deteccao critica de anomalia biologica."
-        elif symmetry_diff_percent > 20.0 or worst_circularity_error > 18.0:
-            anomaly_score = 0.85
-            confidence = 75
-            details = "Desvio anatomico evidente com sinal de geracao artificial."
-        elif symmetry_diff_percent < 8.0 and worst_circularity_error < 8.0:
-            anomaly_score = 0.10
-            confidence = 80
-            details = "Simetria ocular compativel com anatomia humana real."
+            
+            # Regras da Íris primeiro (se estiver em alta resolução)
+            if iris_symmetry_diff_percent > 30.0 or worst_circularity_error > 25.0:
+                anomaly_score = max(anomaly_score, 0.95)
+                details = "Anomalia severa: Deformação detectada na íris/pupila (comum em IAs)."
+            elif iris_symmetry_diff_percent > 20.0 or worst_circularity_error > 18.0:
+                anomaly_score = max(anomaly_score, 0.85)
+                details = "Anomalia moderada: Íris distorcida."
+                
         else:
-            anomaly_score = 0.40
-            confidence = 60
-            details = "Anatomia sem anomalias severas; resultado intermediario."
+            confidence = 70
+            details = "Baixa resolução ocular: Avaliando apenas simetria facial geral e expressões."
+
+        # Aplica peso das anomalias globais
+        if global_symmetry_diff > 18.0:
+            anomaly_score = max(anomaly_score, 0.90)
+            details += " | Anomalia severa: Estrutura 3D do rosto altamente assimétrica."
+        elif global_symmetry_diff > 12.0:
+            anomaly_score = max(anomaly_score, 0.70)
+            details += " | Anomalia: Geometria facial levemente distorcida."
+            
+        anomaly_score = min(1.0, anomaly_score + blendshape_penalty)
+
+        # Condição de perfeição (Mundo Real / IA Fotorealista Excepcional)
+        if anomaly_score < 0.3 and global_symmetry_diff < 5.0:
+            base_score = 0.1
+            if has_iris and worst_circularity_error < 8.0:
+                base_score = 0.05
+            anomaly_score = base_score
+            details = "Simetria espacial e biomecânica consistentes com rostos orgânicos."
 
         return AgentReport(
             agent_name="Facial Anatomy Specialist",
@@ -216,8 +266,11 @@ def analyze_anatomy(img: Image.Image) -> AgentReport:
             explanation=details,
             raw_metrics={
                 "face_found": True,
-                "iris_symmetry_diff_pct": round(symmetry_diff_percent, 2),
+                "iris_detected": has_iris,
+                "global_symmetry_diff_pct": round(global_symmetry_diff, 2),
+                "iris_symmetry_diff_pct": round(iris_symmetry_diff_percent, 2),
                 "worst_iris_circularity_error_pct": round(worst_circularity_error, 2),
+                "blendshape_penalty": round(blendshape_penalty, 2)
             },
         )
 
