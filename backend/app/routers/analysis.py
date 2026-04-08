@@ -15,6 +15,7 @@ from ..services.pocketbase_service import (
     deduct_credit,
     save_analysis_log,
     get_user_analyses,
+    delete_analysis_record,
 )
 
 # Sprint 1: Sistema Multi-Agentes CrewAI
@@ -64,6 +65,26 @@ async def get_history(credentials: HTTPAuthorizationCredentials = Depends(securi
             user_id = await authenticate_user(client, authorization)
             items = await get_user_analyses(client, user_id)
             return {"items": items, "totalItems": len(items)}
+        except HTTPException:
+            raise
+        except Exception as e:
+            raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.delete("/history/{record_id}")
+async def delete_history_item(
+    record_id: str,
+    credentials: HTTPAuthorizationCredentials = Depends(security)
+):
+    """Exclui um registro do histórico do usuário."""
+    authorization = f"Bearer {credentials.credentials}"
+    async with AsyncClient(timeout=10.0) as client:
+        try:
+            user_id = await authenticate_user(client, authorization)
+            success = await delete_analysis_record(client, user_id, record_id)
+            if not success:
+                raise HTTPException(status_code=400, detail="Não foi possível excluir o registro ou você não tem permissão.")
+            return {"message": "Registro excluído com sucesso."}
         except HTTPException:
             raise
         except Exception as e:

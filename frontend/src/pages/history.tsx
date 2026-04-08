@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import api from '@/lib/axios'
 import { useAuthStore } from '@/stores/auth-store'
-import { ShieldAlert, ShieldCheck, HelpCircle, Clock, Filter, ChevronDown, ChevronUp, Scissors, Image as ImageIcon } from 'lucide-react'
+import { ShieldAlert, ShieldCheck, HelpCircle, Clock, Filter, ChevronDown, ChevronUp, Scissors, Image as ImageIcon, Trash2, Loader2 } from 'lucide-react'
 import { ResultCard } from '@/components/result-card'
 
 interface AnalysisRecord {
@@ -28,6 +28,7 @@ export function HistoryPage() {
   const [expandedId, setExpandedId] = useState<string | null>(null)
   const { isAuthenticated } = useAuthStore()
   const fetchedRef = useRef(false)
+  const [deletingId, setDeletingId] = useState<string | null>(null)
 
   useEffect(() => {
     if (!isAuthenticated || fetchedRef.current) return
@@ -45,6 +46,21 @@ export function HistoryPage() {
     }
     fetchHistory()
   }, [isAuthenticated])
+
+  const handleDelete = async (id: string) => {
+    if (!confirm('Deseja realmente excluir este registro?')) return
+    
+    setDeletingId(id)
+    try {
+      await api.delete(`/analysis/history/${id}`)
+      setRecords(prev => prev.filter(r => r.id !== id))
+    } catch (err) {
+      console.error('Erro ao excluir:', err)
+      alert('Falha ao excluir o registro.')
+    } finally {
+      setDeletingId(null)
+    }
+  }
 
   const filteredRecords = records.filter((r) => {
     if (filter === 'all') return true
@@ -181,9 +197,23 @@ export function HistoryPage() {
                       style={{ color }}
                     >
                       {parsed.ia_probability_percent !== undefined
-                        ? `${parsed.ia_probability_percent.toFixed(1)}%`
+                        ? `${Math.round(parsed.ia_probability_percent || 0)}%`
                         : '—'}
                     </span>
+                    
+                    <button
+                      onClick={(e) => { e.stopPropagation(); handleDelete(record.id); }}
+                      disabled={deletingId === record.id}
+                      className="p-2 rounded-lg hover:bg-[var(--color-bg-secondary)] transition-colors group cursor-pointer"
+                      title="Excluir análise"
+                    >
+                      {deletingId === record.id ? (
+                        <Loader2 className="w-4 h-4 animate-spin text-muted" />
+                      ) : (
+                        <Trash2 className="w-4 h-4 text-[var(--color-text-muted)] group-hover:text-[var(--color-danger)]" />
+                      )}
+                    </button>
+
                     {isExpanded ? <ChevronUp className="w-5 h-5 text-gray-400" /> : <ChevronDown className="w-5 h-5 text-gray-400" />}
                   </div>
                 </div>

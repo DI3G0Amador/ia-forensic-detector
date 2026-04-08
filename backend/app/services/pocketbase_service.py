@@ -264,3 +264,35 @@ async def get_user_analyses(client: AsyncClient, user_id: str) -> list[dict]:
     except Exception as e:
         logger.error(f"[HISTORY] Erro: {e}")
         return []
+
+
+async def delete_analysis_record(
+    client: AsyncClient, user_id: str, record_id: str
+) -> bool:
+    """Exclui um registro de análise do PocketBase (verifica que pertence ao usuário)."""
+    try:
+        admin_token = await _get_admin_token(client)
+        # Verifica que o registro pertence ao usuário antes de excluir para evitar deleção indevida
+        response = await client.get(
+            f"{POCKETBASE_URL}/api/collections/analyses/records/{record_id}",
+            headers={"Authorization": admin_token},
+        )
+        response.raise_for_status()
+        record = response.json()
+
+        if record.get("user") != user_id:
+            logger.warning(
+                f"Tentativa de deleção não autorizada do registro {record_id} pelo usuário {user_id}"
+            )
+            return False
+
+        # Exclui definitivamente do banco
+        delete_response = await client.delete(
+            f"{POCKETBASE_URL}/api/collections/analyses/records/{record_id}",
+            headers={"Authorization": admin_token},
+        )
+        delete_response.raise_for_status()
+        return True
+    except Exception as e:
+        logger.error(f"Falha ao excluir registro de análise {record_id}: {e}")
+        return False
