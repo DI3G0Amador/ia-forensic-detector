@@ -1,93 +1,74 @@
 """
-forensic_crew.py — Orquestração do sistema multi-agentes (Sprint 3).
+forensic_crew.py — Orquestração otimizada do sistema forense (Sprint refatorado).
 
-Fluxo de 3 fases:
-1. MANAGER CERTEIRO: Análise rápida. Se convergência total → responta imediata.
-2. ESPECIALISTAS (4 em paralelo): ELA, Noise/FFT, Metadata, ViT.
-3. SUPERVISOR LLM (Groq): Sintetiza todos os relatórios em explicação rica.
+APÓS REFATORAÇÃO:
+- O forense.py já executa TODOS os cálculos pesados (ELA, PRNU, ML, CMFD, Anatomia)
+- Este arquivo agora apenas FORMATA os resultados usando as câmaras
+- Única chamada LLM: o Supervisor que sintetiza o laudo final
 
-A DECISÃO FINAL sempre vem do forense.py (nunca é sobrescrita).
+Fluxo otimizado:
+1. Recebe forensic_data (dados já calculados pelo forense.py)
+2. Executa câmaras (instantâneo - apenas formatação)
+3. Chama LLM Supervisor uma única vez
 """
 
-import io
 import json
 import logging
-import os
-from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Optional
-from PIL import Image
 
 from agents.base_agent import create_groq_llm
-from agents.supervisor_agent import SupervisorVerdict, SUPERVISOR_BACKSTORY
-from agents.manager_agent import run_manager_analysis
+from agents.supervisor_agent import SupervisorVerdict
 from app.core.config import settings
 from app.schemas.agent_reports import AgentReport
+from crew.chambers import format_chambers_for_llm, run_all_chambers
 from tools.ela_tool import run_ela_analysis
+from tools.cmfd_tool import analyze_cloning_cmfd
 from tools.fft_prnu_tool import run_noise_fft_analysis
 from tools.metadata_tool import run_metadata_analysis
 from tools.vit_tool import run_vit_analysis
-from tools.cmfd_tool import analyze_cloning_cmfd
 from tools.biometria_tool import analyze_anatomy
 
 logger = logging.getLogger(__name__)
-
-_SPECIALIST_MAX_WORKERS = min(6, max(2, (os.cpu_count() or 2)))
-_SPECIALIST_EXECUTOR = ThreadPoolExecutor(
-    max_workers=_SPECIALIST_MAX_WORKERS,
-    thread_name_prefix="agent",
-)
 
 
 def run_forensic_crew(
     forensic_data: dict, image_data: Optional[bytes] = None
 ) -> tuple[SupervisorVerdict, list[dict]]:
     """
-    Executa o pipeline completo de 3 fases.
+    Orquestração otimizada do pipeline forense.
+
+    Agora usando o padrão Bypass: as ferramentas recebem os dados
+    pré-computados do forense.py e apenas formatam a interpretação.
 
     Args:
-        forensic_data: Output de analyze_image().
-        image_data: Bytes da imagem original.
+        forensic_data: Output de analyze_image() do forense.py (já contém todas as métricas)
+        image_data: Bytes da imagem original (não usado anymore - mantido para compatibilidade)
 
     Returns:
         Tupla (SupervisorVerdict, lista de AgentReports serializados).
     """
     agent_reports: list[AgentReport] = []
 
-    # ===== FASE 1: MANAGER CERTEIRO =====
-    manager_decision = run_manager_analysis(forensic_data)
-    agent_reports.append(manager_decision.quick_report)
+    # ===== FASE 1: Executar as ferramentas com Bypass (apenas formatação) =====
+    logger.info("Executando ferramentas com bypass (dados pré-computados)...")
 
-    if not manager_decision.should_delegate:
-        # Caso óbvio — responde direto sem gastar Groq
-        logger.info(
-            f"Manager Certeiro: resposta imediata ({manager_decision.quick_report.explanation[:60]}...)"
-        )
+    # Todas as tools recebem img=None e precomputed=forensic_data
+    # Elas pulam o cálculo pesado e apenas formatam a interpretação
+    reports = [
+        run_ela_analysis(img=None, precomputed=forensic_data),
+        run_noise_fft_analysis(img=None, precomputed=forensic_data),
+        run_metadata_analysis(img=None, precomputed=forensic_data),
+        run_vit_analysis(img=None, precomputed=forensic_data),
+        analyze_cloning_cmfd(img=None, precomputed=forensic_data),
+        analyze_anatomy(img=None, precomputed=forensic_data),
+    ]
 
-        forced_decision = forensic_data.get("classification", "Incerto")
-        verdict = SupervisorVerdict(
-            decision=forced_decision,
-            confidence=manager_decision.quick_report.confidence,
-            explanation=manager_decision.quick_report.explanation,
-            justification=f"Resposta imediata do Manager: {manager_decision.quick_report.raw_metrics.get('shortcut', 'unknown')}",
-        )
-        return verdict, [r.model_dump() for r in agent_reports]
+    agent_reports.extend(reports)
 
-    # ===== FASE 2: ESPECIALISTAS EM PARALELO =====
-    logger.info("Manager delegou → rodando 4 especialistas em paralelo...")
+    for r in agent_reports:
+        logger.info(f"  ✓ {r.agent_name}: score={r.score}, conf={r.confidence}%")
 
-    img = None
-    if image_data:
-        try:
-            img = Image.open(io.BytesIO(image_data))
-            img.load()  # <-- OBRIGA A DESCARREGAR NA RAM (THREAD-SAFE)
-        except Exception as e:
-            logger.warning(f"Falha ao abrir imagem: {e}")
-
-    if img:
-        specialist_reports = _run_specialists_parallel(img)
-        agent_reports.extend(specialist_reports)
-
-    # ===== FASE 3: SUPERVISOR LLM =====
+    # ===== FASE 2: Supervisor LLM =====
     forced_decision = forensic_data.get("classification", "Incerto")
     forced_score = forensic_data.get("fake_score", 0.0)
 
@@ -104,56 +85,20 @@ def run_forensic_crew(
     return verdict, reports_dicts
 
 
-def _run_specialists_parallel(img: Image.Image) -> list[AgentReport]:
-    """
-    Roda os 4 agentes especialistas em paralelo usando ThreadPoolExecutor.
-    Cada agente é independente e não depende do resultado dos outros.
-    """
-    reports = []
-
-    futures = {
-        _SPECIALIST_EXECUTOR.submit(run_ela_analysis, img): "ELA",
-        _SPECIALIST_EXECUTOR.submit(run_noise_fft_analysis, img): "Noise/FFT",
-        _SPECIALIST_EXECUTOR.submit(run_metadata_analysis, img): "Metadata",
-        _SPECIALIST_EXECUTOR.submit(run_vit_analysis, img): "ViT",
-        _SPECIALIST_EXECUTOR.submit(analyze_cloning_cmfd, img): "Cloning CMFD",
-        _SPECIALIST_EXECUTOR.submit(analyze_anatomy, img): "Facial Anatomy",
-    }
-
-    for future in as_completed(futures):
-        agent_name = futures[future]
-        try:
-            report = future.result(timeout=30)
-            reports.append(report)
-            logger.info(
-                f"  ✓ {agent_name}: score={report.score}, conf={report.confidence}%"
-            )
-        except Exception as e:
-            logger.warning(f"  ✗ {agent_name} falhou: {e}")
-            reports.append(
-                AgentReport(
-                    agent_name=f"{agent_name} Specialist",
-                    score=0.5,
-                    confidence=0,
-                    explanation=f"Agente {agent_name} falhou: {e}",
-                    raw_metrics={"error": str(e)},
-                )
-            )
-
-    return reports
-
-
 def _run_supervisor(
     forensic_data: dict,
     agent_reports: list[AgentReport],
     forced_decision: str,
     forced_score: float,
 ) -> SupervisorVerdict:
-    """Chama o Groq LLM para sintetizar todos os relatórios."""
+    """Chama o LLM para sintetizar os relatórios das câmaras."""
 
     llm = create_groq_llm()
 
-    # Formata os relatórios
+    # Formatamos os relatórios das câmaras para o LLM
+    chambers_text = format_chambers_for_llm(forensic_data)
+
+    # Formata os relatórios individuais
     reports_text = ""
     for r in agent_reports:
         reports_text += f"""
@@ -172,13 +117,11 @@ ELA: {forensic_data.get("ela_score", "?")} | ML(ViT): {forensic_data.get("ml_sco
 PRNU: {forensic_data.get("prnu_var", "?")} | CFA: {forensic_data.get("cfa_grad", "?")}
 """
 
-    # Sprint 9 & 10: Engenharia de Prompt Dinâmico (Absoluto/Relativo/Desqualificados)
     absolute_trigger = forensic_data.get("absolute_trigger")
     disqualified_tests = forensic_data.get("disqualified_tests", [])
 
     tier_context = ""
     if absolute_trigger == "immunity":
-        tier_context = "REGRA ABSOLUTA (TIER 1) ACIONADA... (hardware real)"
         tier_context = "REGRA ABSOLUTA (TIER 1) ACIONADA: A decisão foi cravada porque um Selo Criptográfico de Hardware (MakerNotes) inalterável foi detectado. Essa é a maior prova processual de que a foto é autenticada por hardware Real (Sony/Apple/Nikon). Explique que os outros relatórios servem de contexto, mas o Selo define o Veredito."
     elif absolute_trigger == "cmfd":
         tier_context = "REGRA ABSOLUTA (TIER 1) ACIONADA: A decisão foi cravada porque o algoritmo detectou Clonagem de Pixels e Vetores Idênticos. Essa é a maior prova processual de Fraude e Manipulação Humana (Photoshop). Explique que é estatisticamente impossível na vida real haver duas áreas 100% idênticas, travando o Veredito."
@@ -191,7 +134,6 @@ PESOS DE IMPORTÂNCIA ESTABELECIDOS NESTE LAUDO:
 2. PESO DE SUPORTE (Confirmação): PRNU/FFT (Física de Silício) e Metadados Comuns.
 Explique detalhadamente como a soma dessas evidências relativas fez a balança pender para a Decisão Oficial, citando diretamente os agentes de Peso Máximo."""
 
-    # Se há provas corrompidas, ordenamos que o juiz as descarte verbalmente.
     disqualified_context = ""
     if disqualified_tests:
         disq_list = "\n".join([f"- {d}" for d in disqualified_tests])
@@ -205,8 +147,9 @@ OBRIGAÇÃO: Você DEVE citar explicitamente no laudo que estes testes foram ign
     messages = [
         (
             "system",
-            SUPERVISOR_BACKSTORY
-            + f"""
+            """Você é o Perito Chefe de um laboratório forense digital especializado em detectar imagens geradas por Inteligência Artificial.
+
+Sua tarefa é receber os relatórios técnicos das Câmaras de Análise e produzir um VEREDITO claro, fundamentado e explicável.
 
 REGRA CRÍTICA: A Decisão Oficial ("{forced_decision}") já foi matematicamente travada pelo Motor de Inferência Central.
 Sua tarefa NÃO é investigar — é EXPLICAR e SINTETIZAR essa Decisão.
@@ -215,11 +158,17 @@ INSTRUÇÕES DO JUIZADO FORENSE:
 {tier_context}
 {disqualified_context}
 
-Use os relatórios dos agentes anexos abaixo para construir a sua Decisão amarrando os fatos sem contrariar a decisão oficial.""",
+Use os relatórios das câmaras e dos agentes anexos abaixo para construir a sua Decisão amarrando os fatos sem contrariar a decisão oficial.""".format(
+                forced_decision=forced_decision,
+                tier_context=tier_context,
+                disqualified_context=disqualified_context,
+            ),
         ),
         (
             "human",
-            f"""O motor forense determinou: "{forced_decision}" (fake_score={forced_score}).
+            f"""O motor forense determinhou: "{forced_decision}" (fake_score={forced_score}).
+
+{chambers_text}
 
 Relatórios dos agentes:
 {reports_text}
@@ -290,7 +239,6 @@ Responda EXCLUSIVAMENTE em JSON:
                     )
                     _time.sleep(wait)
 
-                    # Na 2ª tentativa, tenta trocar para Groq se estávamos no Cerebras
                     if attempt == 1:
                         try:
                             from langchain_groq import ChatGroq
@@ -310,7 +258,7 @@ Responda EXCLUSIVAMENTE em JSON:
                                     max_tokens=1024,
                                 )
                         except Exception:
-                            pass  # Mantém o LLM original
+                            pass
                 else:
                     logger.error(
                         f"Rate limit: todas as {max_retries} tentativas esgotadas."
@@ -344,7 +292,7 @@ Responda EXCLUSIVAMENTE em JSON:
 def _fallback_verdict(
     forensic_data: dict, agent_reports: list[AgentReport]
 ) -> SupervisorVerdict:
-    """Fallback quando o Groq não está disponível."""
+    """Fallback quando o LLM não está disponível."""
     classification = forensic_data.get("classification", "Incerto")
     fake_score = forensic_data.get("fake_score", 0.0)
     confidence = (

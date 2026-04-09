@@ -1,0 +1,226 @@
+"""
+chambers.py — Agrupamento de relatórios forenses por tema.
+
+Este arquivo contém as "Câmaras" - funções de formatação que recebem
+os dados pré-computados do forense.py e montam relatórios temáticos.
+
+Sem Agentes, sem LLM, apenas formatação inteligente de texto (f-strings).
+
+Suporta o padrão Bypass: as câmaras chamam as tools com precomputed
+para que elas pulem o cálculo pesado.
+"""
+
+from tools.ela_tool import run_ela_analysis
+from tools.cmfd_tool import analyze_cloning_cmfd
+from tools.fft_prnu_tool import run_noise_fft_analysis
+from tools.metadata_tool import run_metadata_analysis
+from tools.vit_tool import run_vit_analysis
+from tools.biometria_tool import analyze_anatomy
+
+
+def run_manipulation_chamber(forensic_data: dict) -> str:
+    """
+    Câmara focada em detectar edição humana (Photoshop, colagens).
+
+    Args:
+        forensic_data: Dados pré-computados do forense.py
+
+    Returns:
+        Relatório formatado em markdown com análises de manipulação.
+    """
+    report = "## CÂMARA DE MANIPULAÇÃO DIGITAL\n\n"
+
+    # ELA Analysis (Compressão)
+    ela_result = run_ela_analysis(img=None, precomputed=forensic_data)
+    report += f"### ELA (Error Level Analysis)\n"
+    report += f"- Score: {ela_result.raw_metrics.get('ela_score', 'N/A')}\n"
+    report += f"- Interpretação: {ela_result.explanation}\n\n"
+
+    # CMFD (Clonagem de pixels)
+    cmfd_result = analyze_cloning_cmfd(img=None, precomputed=forensic_data)
+    cmfd_features = cmfd_result.raw_metrics.get("cloned_features", 0)
+
+    report += "### CMFD (Copy-Move Forgery - Clonagem)\n"
+    if cmfd_features > 30:
+        report += f"- **ALERTA CRÍTICO**: Detectados {cmfd_features} blocos de pixels clonados.\n"
+        report += f"- A probabilidade de fraude por Copy-Move beira 100%.\n"
+    elif cmfd_features > 18:
+        report += f"- **ALERTA**: Detectados {cmfd_features} pares de similaridade espacial anômala.\n"
+        report += f"- Fortes indícios de carimbo de clonagem.\n"
+    elif cmfd_features > 12:
+        report += f"- Alerta leve: {cmfd_features} pontos suspeitos detectados.\n"
+    else:
+        report += "- Nenhuma clonagem de pixels detectada.\n"
+    report += f"- Interpretação: {cmfd_result.explanation}\n\n"
+
+    return report
+
+
+def run_signal_chamber(forensic_data: dict) -> str:
+    """
+    Câmara focada na física do sensor (Ruído e Frequência).
+
+    Args:
+        forensic_data: Dados pré-computados do forense.py
+
+    Returns:
+        Relatório formatado em markdown com análises de sinal físico.
+    """
+    report = "## CÂMARA DE SINAL FÍSICO (Sensor)\n\n"
+
+    # Noise/FFT Analysis
+    fft_result = run_noise_fft_analysis(img=None, precomputed=forensic_data)
+    prnu_var = fft_result.raw_metrics.get("prnu_var", 0)
+    cfa_grad = fft_result.raw_metrics.get("cfa_grad", 0)
+    fft_score = fft_result.raw_metrics.get("fft_score", 0)
+
+    report += "### PRNU (Photo-Response Non-Uniformity)\n"
+    if prnu_var > 4.5:
+        report += f"- Ruído do sensor: Natural ({prnu_var:.2f})\n"
+        report += "- Isso é típico de câmeras reais.\n"
+    elif prnu_var < 2.0:
+        report += (
+            f"- Ruído do sensor: Baixo ({prnu_var:.2f}) - atípico para câmera real\n"
+        )
+        report += "- Isso é típico de imagens geradas por IA.\n"
+    else:
+        report += f"- Ruído do sensor: Zona intermediária ({prnu_var:.2f})\n"
+    report += f"- Interpretação: {fft_result.explanation}\n\n"
+
+    report += "### CFA (Color Filter Array - Padrão Bayer)\n"
+    if cfa_grad > 4.0:
+        report += f"- Gradiente Bayer: Irregular ({cfa_grad:.2f})\n"
+        report += "- Consistente com câmera real.\n"
+    else:
+        report += f"- Gradiente Bayer: Suave ({cfa_grad:.2f})\n"
+        report += "- Possível geração por IA.\n"
+    report += "\n"
+
+    report += "### FFT (Transformada de Fourier)\n"
+    if fft_score > 0.5:
+        report += (
+            f"- Score de frequência: {fft_score:.4f} - Padrões periódicos detectados\n"
+        )
+    else:
+        report += f"- Score de frequência: {fft_score:.4f} - Padrão normal\n"
+    report += "\n"
+
+    return report
+
+
+def run_semantic_chamber(forensic_data: dict) -> str:
+    """
+    Câmara focada em análise neural e biométrica (ML + Face).
+
+    Args:
+        forensic_data: Dados pré-computados do forense.py
+
+    Returns:
+        Relatório formatado em markdown com análises semânticas.
+    """
+    report = "## CÂMARA SEMÂNTICA (Neural + Biometria)\n\n"
+
+    # ViT/ML Analysis
+    vit_result = run_vit_analysis(img=None, precomputed=forensic_data)
+    ml_score = vit_result.raw_metrics.get("fake_prob", 0)
+
+    report += "### ML ViT (Vision Transformer)\n"
+    if ml_score > 0.85:
+        report += f"- Score IA: {ml_score:.2%} - **Alta probabilidade de IA**\n"
+    elif ml_score > 0.50:
+        report += f"- Score IA: {ml_score:.2%} - Indícios moderados de IA\n"
+    elif ml_score > 0.20:
+        report += f"- Score IA: {ml_score:.2%} - Resultado ambíguo\n"
+    else:
+        report += f"- Score IA: {ml_score:.2%} - Provavelmente real\n"
+    report += f"- Confiança: {vit_result.confidence}%\n"
+    report += f"- Interpretação: {vit_result.explanation}\n\n"
+
+    # Biometria/Anatomia
+    anatomy_result = analyze_anatomy(img=None, precomputed=forensic_data)
+    global_sym = anatomy_result.raw_metrics.get("global_symmetry_diff_pct", 0)
+    iris_sym = anatomy_result.raw_metrics.get("iris_symmetry_diff_pct", 0)
+    worst_iris = anatomy_result.raw_metrics.get("worst_iris_circularity_error_pct", 0)
+
+    report += "### Biometria Facial (Anatomia)\n"
+    if iris_sym > 30 or worst_iris > 25:
+        report += f"- **ANOMALIA CRÍTICA**: Íris distorcida (simetria: {iris_sym:.1f}%, erro: {worst_iris:.1f}%)\n"
+        report += "- Comum em imagens geradas por IA.\n"
+    elif global_sym > 18:
+        report += f"- Anomalia severa: Estrutura 3D assimétrica ({global_sym:.1f}%)\n"
+    else:
+        report += f"- Simetria facial: {global_sym:.1f}% (normal: < 12%)\n"
+    report += f"- Interpretação: {anatomy_result.explanation}\n\n"
+
+    return report
+
+
+def run_metadata_chamber(forensic_data: dict) -> str:
+    """
+    Câmara focada em metadados (EXIF, XMP, C2PA, Hardware Seal).
+
+    Args:
+        forensic_data: Dados pré-computados do forense.py
+
+    Returns:
+        Relatório formatado em markdown com análise de metadados.
+    """
+    report = "## CÂMARA DE METADADOS\n\n"
+
+    metadata_result = run_metadata_analysis(img=None, precomputed=forensic_data)
+    has_camera = metadata_result.raw_metrics.get("has_camera_exif", False)
+    has_ai_sig = metadata_result.raw_metrics.get("has_ai_signature", False)
+    has_seal = metadata_result.raw_metrics.get("has_immunity_seal", False)
+    found_tags = metadata_result.raw_metrics.get("found_tags", [])
+
+    report += "### EXIF / XMP\n"
+    if has_ai_sig:
+        report += "- **ASSINATURA DE IA DETECTADA**\n"
+    elif has_seal:
+        report += "- **SELO DE IMUNIDADE DE HARDWARE** (Apple/Sony/Nikon)\n"
+    elif has_camera:
+        report += f"- Câmera real detectada: {', '.join(found_tags)}\n"
+    else:
+        report += "- Sem metadados de câmera ou assinaturas de IA\n"
+
+    report += f"- Interpretação: {metadata_result.explanation}\n\n"
+
+    return report
+
+
+def run_all_chambers(forensic_data: dict) -> dict:
+    """
+    Executa todas as câmaras e retorna um dicionário com os relatórios.
+
+    Args:
+        forensic_data: Dados pré-computados do forense.py
+
+    Returns:
+        Dict com os 4 relatórios das câmaras.
+    """
+    return {
+        "manipulation": run_manipulation_chamber(forensic_data),
+        "signal": run_signal_chamber(forensic_data),
+        "semantic": run_semantic_chamber(forensic_data),
+        "metadata": run_metadata_chamber(forensic_data),
+    }
+
+
+def format_chambers_for_llm(forensic_data: dict) -> str:
+    """
+    Formata todas as câmaras em um único texto para enviar ao LLM Supervisor.
+
+    Args:
+        forensic_data: Dados pré-computados do forense.py
+
+    Returns:
+        String formatada com todos os relatórios das câmaras.
+    """
+    chambers = run_all_chambers(forensic_data)
+
+    combined = "=" * 60 + "\nRELATÓRIO DAS CÂMARAS FORENSES\n=" * 60 + "\n\n"
+
+    for name, report in chambers.items():
+        combined += report + "\n"
+
+    return combined
