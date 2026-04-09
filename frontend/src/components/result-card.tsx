@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { motion, type Variants } from 'framer-motion'
 import type { AnalysisResponse } from '@/types/analysis'
-import { ShieldAlert, ShieldCheck, HelpCircle, Zap, Activity, BarChart3, Maximize, Info, Scissors, FileDown, Lock, Fingerprint, ScanEye, Layers, Target } from 'lucide-react'
+import { ShieldAlert, ShieldCheck, HelpCircle, Zap, Activity, BarChart3, Maximize, Info, Scissors, FileDown, Lock, Fingerprint, ScanEye, Layers, Target, Waves, MoveUpRight } from 'lucide-react'
 import { DownloadModal } from './download-modal'
 
 interface ResultCardProps {
@@ -203,6 +203,24 @@ export function ResultCard({ result, previewUrl }: ResultCardProps) {
       value: result.fft_lines_count.toString(),
       icon: ScanEye,
       tooltip: 'Transformada de Hough no Espectro de Fourier — Detecta padrões geométricos e grades invisíveis. Linhas retas no espectro são prova física de geração por IA ou amostragem digital.',
+    })
+  }
+
+  if (result.laplace_anomaly_score !== undefined) {
+    metrics.push({
+      label: 'Laplace Edge',
+      value: (result.laplace_anomaly_score || 0).toFixed(2),
+      icon: Waves,
+      tooltip: 'Variância do Laplaciano — Detecta anomalias de borda. IAs costumam ter fundos excessivamente lisos ou bordas com over-sharpening artificial.',
+    })
+  }
+
+  if (result.rotation_stress_score !== undefined) {
+    metrics.push({
+      label: 'Rotation',
+      value: (result.rotation_stress_score || 0).toFixed(2),
+      icon: MoveUpRight,
+      tooltip: 'Rotation Stress — Detecta artefatos de interpolação periódica. Valores altos indicam que partes da imagem foram giradas ou redimensionadas via software.',
     })
   }
 

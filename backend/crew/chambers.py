@@ -16,6 +16,8 @@ from tools.fft_prnu_tool import run_noise_fft_analysis
 from tools.metadata_tool import run_metadata_analysis
 from tools.vit_tool import run_vit_analysis
 from tools.biometria_tool import analyze_anatomy
+from tools.laplace_tool import run_laplace_analysis
+from tools.rotation_tool import run_rotation_analysis
 
 
 def run_manipulation_chamber(forensic_data: dict) -> str:
@@ -52,6 +54,28 @@ def run_manipulation_chamber(forensic_data: dict) -> str:
     else:
         report += "- Nenhuma clonagem de pixels detectada.\n"
     report += f"- Interpretação: {cmfd_result.explanation}\n\n"
+
+    # === FASE 4: NOVA FERRAMENTA ===
+    # Rotation/Resampling - entra na Câmara de Manipulação
+    rotation_result = run_rotation_analysis(img=None, precomputed=forensic_data)
+    rotation_score = rotation_result.raw_metrics.get("rotation_stress_score", 0)
+
+    report += "### Rotation/Resampling Stress (Interpolação)\n"
+    if rotation_score > 0.60:
+        report += (
+            f"- **ALERTA**: Estresse de interpolação alto ({rotation_score:.2f})\n"
+        )
+        report += "- Padrões periódicos de interpolação bicúbica detectados.\n"
+        report += (
+            "- Consistentes com rotação/redimensionamento de objetos (Photoshop).\n"
+        )
+    elif rotation_score > 0.35:
+        report += f"- Estresse de interpolação moderado ({rotation_score:.2f})\n"
+        report += "- Possíveis artefatos de reamostragem detectados.\n"
+    else:
+        report += f"- Estresse de interpolação baixo ({rotation_score:.2f})\n"
+        report += "- Sem padrões significativos de interpolação.\n"
+    report += f"- Interpretação: {rotation_result.explanation}\n\n"
 
     return report
 
@@ -113,6 +137,26 @@ def run_signal_chamber(forensic_data: dict) -> str:
         )
 
     report += f"- Interpretação: {fft_result.explanation}\n\n"
+
+    # === FASE 4: NOVAS FERRAMENTAS ===
+    # Laplace (Edge Analysis) - entra na Câmara de Sinal
+    laplace_result = run_laplace_analysis(img=None, precomputed=forensic_data)
+    laplace_var = laplace_result.raw_metrics.get("laplace_var", 0)
+    laplace_score = laplace_result.raw_metrics.get("laplace_anomaly_score", 0)
+
+    report += "### Laplace Edge Analysis (Variância de Bordas)\n"
+    if laplace_score > 0.70:
+        report += f"- **ANOMALIA**: Variância de bordas anormal ({laplace_var:.2f})\n"
+        report += (
+            "- Padrão de over-sharpening ou fundo excessivamente liso detectado.\n"
+        )
+    elif laplace_score > 0.40:
+        report += f"- Variância de bordas moderada ({laplace_var:.2f})\n"
+        report += "- Alguns artefatos de borda detectados.\n"
+    else:
+        report += f"- Variância de bordas natural ({laplace_var:.2f})\n"
+        report += "- Padrão de bordas consistente com fotografia real.\n"
+    report += f"- Interpretação: {laplace_result.explanation}\n\n"
 
     return report
 

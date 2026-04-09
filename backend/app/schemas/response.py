@@ -130,3 +130,15 @@ class AnalysisResponse(BaseModel):
     suppressed_signals: Optional[list] = Field(
         None, description="Lista de sinais suprimidos (falsos positivos evitados)"
     )
+
+    # Fase 4: Ferramentas Avançadas (Laplace + Rotation)
+    laplace_var: Optional[float] = Field(
+        None, description="Variância do Laplaciano (bordas)"
+    )
+    laplace_anomaly_score: Optional[float] = Field(
+        None, description="Score de anomalia de bordas (0.0=natural, 1.0=artificial)"
+    )
+    rotation_stress_score: Optional[float] = Field(
+        None,
+        description="Score de estresse de interpolação (rotação/redimensionamento)",
+    )

@@ -258,6 +258,10 @@ async def analyze_endpoint(
             classificacao_integridade=result.get("classificacao_integridade"),
             dominant_signals=result.get("dominant_signals"),
             suppressed_signals=result.get("suppressed_signals"),
+            # Fase 4: Ferramentas Avançadas
+            laplace_var=result.get("laplace_var"),
+            laplace_anomaly_score=result.get("laplace_anomaly_score"),
+            rotation_stress_score=result.get("rotation_stress_score"),
             upsell_message="Quer o relatório completo com PDF, heatmap em alta qualidade e análise técnica detalhada por apenas R$ 49,90? Clique aqui.",
             credits_remaining=credits_left,
             reports_remaining=reports_left,

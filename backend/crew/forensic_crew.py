@@ -27,6 +27,8 @@ from tools.fft_prnu_tool import run_noise_fft_analysis
 from tools.metadata_tool import run_metadata_analysis
 from tools.vit_tool import run_vit_analysis
 from tools.biometria_tool import analyze_anatomy
+from tools.laplace_tool import run_laplace_analysis
+from tools.rotation_tool import run_rotation_analysis
 
 logger = logging.getLogger(__name__)
 
@@ -54,6 +56,7 @@ def run_forensic_crew(
 
     # Todas as tools recebem img=None e precomputed=forensic_data
     # Elas pulam o cálculo pesado e apenas formatam a interpretação
+    # Fase 4: Adicionadas Laplace e Rotation
     reports = [
         run_ela_analysis(img=None, precomputed=forensic_data),
         run_noise_fft_analysis(img=None, precomputed=forensic_data),
@@ -61,6 +64,8 @@ def run_forensic_crew(
         run_vit_analysis(img=None, precomputed=forensic_data),
         analyze_cloning_cmfd(img=None, precomputed=forensic_data),
         analyze_anatomy(img=None, precomputed=forensic_data),
+        run_laplace_analysis(img=None, precomputed=forensic_data),
+        run_rotation_analysis(img=None, precomputed=forensic_data),
     ]
 
     agent_reports.extend(reports)

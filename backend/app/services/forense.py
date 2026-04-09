@@ -11,6 +11,8 @@ from tools.cmfd_tool import analyze_cloning_cmfd
 from tools.biometria_tool import analyze_anatomy
 from tools.metadata_tool import run_metadata_analysis
 from tools.screenshot_tool import analyze_screenshot
+from tools.laplace_tool import analyze_laplace_variance
+from tools.rotation_tool import analyze_rotation_stress
 
 # Limite máximo de dimensão para as análises matemáticas pesadas (evitar OOM)
 MAX_IMAGE_DIMENSION = 4096
@@ -493,15 +495,39 @@ def analyze_image(image_data: bytes | str, allow_screenshot: bool = False) -> di
         # FASE 3.2: MATRIZ 2D (Origem vs Integridade)
         # ==========================================
 
+        # === EXECUTANDO AS NOVAS ANÁLISES (Fase 4) ===
+        laplace_data = analyze_laplace_variance(gray_original)
+        laplace_var = laplace_data["laplace_var"]
+        laplace_anomaly_score = laplace_data["laplace_anomaly_score"]
+
+        rotation_data = analyze_rotation_stress(gray_original)
+        rotation_stress_score = rotation_data["rotation_stress_score"]
+
+        # === REGRAS DE SUPRESSÃO DAS NOVAS FERRAMENTAS (Fase 4) ===
+        # Rotation: Ignora se for print ou compactada
+        if is_screenshot or image_resolution < 800 * 800:
+            rotation_stress_score = 0.0
+            suppressed_signals.append(
+                "Rotation Stress (Suprimido por compactação/baixa resolução)"
+            )
+
+        # Laplace: Se tem ruído orgânico forte, perdoa (foto real)
+        if prnu_noise_var > 5.0:
+            laplace_anomaly_score = 0.0  # Ruído natural perdoa anomalias de borda
+        # Fotos noturnas (ISO alto) podem ter bordas naturais suaves
+        # Mas se tem pouco ruído E alta variância de borda = over-sharpening
+
         # EIXO 1: PLACAR DE ORIGEM (De onde veio? 0.0 = Câmera, 1.0 = IA)
         origem_prnu_score = max(0.0, min(1.0, (6.0 - prnu_noise_var) / 6.0))
         origem_cfa_score = max(0.0, min(1.0, (5.0 - cfa_gradient) / 5.0))
 
+        # Matriz 2D atualizada com pesos suaves (Fase 4)
         source_score = (
             (effective_ml * 0.40)
-            + (origem_prnu_score * 0.30)
+            + (origem_prnu_score * 0.25)  # Reduzido de 0.30 para abrir espaço
             + (origem_cfa_score * 0.20)
             + (fft_score * 0.10)
+            + (laplace_anomaly_score * 0.05)  # NOVO: peso leve (5%)
         )
 
         # Penalidades e Bônus na Origem
@@ -518,7 +544,12 @@ def analyze_image(image_data: bytes | str, allow_screenshot: bool = False) -> di
         # EIXO 2: PLACAR DE INTEGRIDADE (Foi adulterada? 0.0 = Intacta, 1.0 = Manipulada)
         integridade_cmfd_score = min(1.0, cmfd_features / 15.0)
 
-        tampering_score = (integridade_cmfd_score * 0.60) + (ela_score * 0.40)
+        # Matriz 2D atualizada com peso médio para Rotation (Fase 4)
+        tampering_score = (
+            (integridade_cmfd_score * 0.50)  # Reduzido de 0.60
+            + (ela_score * 0.35)  # Reduzido de 0.40
+            + (rotation_stress_score * 0.15)  # NOVO: peso médio (15%)
+        )
 
         if tampering_score > 0.60 or cmfd_features > 15:
             classificacao_integridade = "Manipulada Digitalmente"
@@ -538,6 +569,9 @@ def analyze_image(image_data: bytes | str, allow_screenshot: bool = False) -> di
             "Clonagem_Pixels_CMFD": integridade_cmfd_score,
             "Anomalia_Compressao_ELA": ela_score,
             "Anomalia_Biometrica": min(1.0, worst_iris_error / 25.0),
+            # Novas ferramentas (Fase 4)
+            "Laplace_Edge_Anomaly": laplace_anomaly_score,
+            "Rotation_Stress": rotation_stress_score,
         }
 
         anomalias = {k: v for k, v in signals_dict.items() if v > 0.55}
@@ -646,6 +680,10 @@ def analyze_image(image_data: bytes | str, allow_screenshot: bool = False) -> di
             "classificacao_integridade": classificacao_integridade,
             "dominant_signals": dominant_signals,
             "suppressed_signals": suppressed_signals,
+            # Fase 4: Novas ferramentas (Laplace + Rotation)
+            "laplace_var": laplace_var,
+            "laplace_anomaly_score": laplace_anomaly_score,
+            "rotation_stress_score": rotation_stress_score,
         }
     except Exception as e:
         raise ValueError("Erro no processamento forense da imagem.") from e

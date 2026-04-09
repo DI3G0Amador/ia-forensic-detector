@@ -53,6 +53,11 @@ export interface AnalysisResponse {
   dominant_signals?: string[] | null
   suppressed_signals?: string[] | null
 
+  // Fase 5: Ferramentas Avançadas (Laplace + Rotation) (NOVO)
+  laplace_var?: number | null
+  laplace_anomaly_score?: number | null
+  rotation_stress_score?: number | null
+
   // Freemium
   upsell_message: string
   credits_remaining: number
