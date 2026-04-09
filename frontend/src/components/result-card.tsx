@@ -9,6 +9,12 @@ interface ResultCardProps {
   previewUrl: string
 }
 
+function getScoreColor(score: number) {
+  if (score < 0.33) return 'var(--color-success)'
+  if (score < 0.66) return 'var(--color-warning)'
+  return 'var(--color-danger)'
+}
+
 function getClassificationStyle(classification: string, absoluteTrigger?: string | null) {
   if (!classification) {
     return { badge: 'badge-incerto', color: 'var(--color-warning)', icon: HelpCircle, label: 'Incerto' }
@@ -76,55 +82,55 @@ export function ResultCard({ result, previewUrl }: ResultCardProps) {
 
   const metrics = [
     {
-      label: 'ELA Score',
+      label: 'Nível ELA',
       value: result.ela_score.toFixed(2),
       icon: Zap,
-      tooltip: 'Error Level Analysis — Detecta diferenças nos níveis de compressão JPEG. Imagens editadas ou geradas por IA apresentam inconsistências na compressão.',
+      tooltip: 'Analisa a "limpeza" da compressão. Busca por remendos digitais ou áreas que foram salvas com qualidades diferentes, sinal clássico de edição.',
     },
     {
-      label: 'PRNU Var',
+      label: 'Ruído Físico',
       value: result.prnu_var.toFixed(4),
       icon: Activity,
-      tooltip: 'Photo Response Non-Uniformity — Analisa o ruído microscópico de silício do sensor. Câmeras reais deixam uma "assinatura" fixa na imagem.',
+      tooltip: 'A "impressão digital" da câmera. Sensores reais deixam um ruído único na foto. Imagens de IA são "limpas" demais e não possuem essa assinatura física.',
     },
     {
-      label: 'CFA Grad',
+      label: 'Padrão CFA',
       value: result.cfa_grad.toFixed(4),
       icon: BarChart3,
-      tooltip: 'Color Filter Array — Verifica o padrão de interpolação Bayer. Sensores reais usam grades de cores específicas.',
+      tooltip: 'Analisa como o sensor captura cores. Câmeras reais usam uma grade fixa (Bayer). Desvios aqui indicam que a imagem foi gerada algoritmicamente.',
     },
     {
-      label: 'ML Model',
+      label: 'Cérebro ML',
       value: result.ml_score.toFixed(2),
       icon: ShieldCheck,
-      tooltip: 'Confiança do Modelo ViT — Inferência profunda da rede neural vision transformer calibrada especificamente para este sistema.',
+      tooltip: 'Nossa Inteligência Artificial treinada para caçar outras IAs. Ela identifica padrões rítmicos e texturas invisíveis ao olho humano.',
     },
   ]
 
   if (result.fft_lines_count !== undefined) {
     metrics.push({
-      label: 'FFT Lines',
+      label: 'Grades FFT',
       value: result.fft_lines_count.toString(),
       icon: ScanEye,
-      tooltip: 'Detecta padrões geométricos e grades invisíveis. Linhas retas no espectro são prova física de geração por IA.',
+      tooltip: 'Busca por padrões matemáticos perfeitos. IAs costumam deixar "grades" ou repetições geométricas que não existem na fotografia orgânica.',
     })
   }
 
   if (result.laplace_anomaly_score !== undefined) {
     metrics.push({
-      label: 'Laplace Edge',
+      label: 'Bordas',
       value: (result.laplace_anomaly_score || 0).toFixed(2),
       icon: Waves,
-      tooltip: 'Variância do Laplaciano — Detecta anomalias de borda. IAs costumam ter bordas com over-sharpening artificial.',
+      tooltip: 'Analisa a nitidez das bordas. A IA tende a criar bordas artificialmente "duras" ou com processamento excessivo de contraste.',
     })
   }
 
   if (result.rotation_stress_score !== undefined) {
     metrics.push({
-      label: 'Rotation',
+      label: 'Rotação',
       value: (result.rotation_stress_score || 0).toFixed(2),
       icon: MoveUpRight,
-      tooltip: 'Rotation Stress — Detecta se partes da imagem foram giradas ou redimensionadas via software.',
+      tooltip: 'Detecta se partes da imagem foram giradas ou esticadas. É uma prova física de que a foto passou por um software de edição.',
     })
   }
 
@@ -156,14 +162,14 @@ export function ResultCard({ result, previewUrl }: ResultCardProps) {
                 <svg width="120" height="120" className="-rotate-90">
                   <circle cx="60" cy="60" r="50" fill="none" stroke="var(--color-border-default)" strokeWidth="4" strokeOpacity="0.3" />
                   <circle
-                    cx="60" cy="60" r="50" fill="none" stroke="var(--color-danger)" strokeWidth="5" strokeLinecap="round"
+                    cx="60" cy="60" r="50" fill="none" stroke={getScoreColor(result.source_score || 0)} strokeWidth="5" strokeLinecap="round"
                     strokeDasharray={2 * Math.PI * 50} strokeDashoffset={2 * Math.PI * 50 - ((result.source_score || 0) * 2 * Math.PI * 50)}
                     className="gauge-circle"
-                    style={{ filter: 'drop-shadow(0 0 4px var(--color-danger))' } as any}
+                    style={{ filter: `drop-shadow(0 0 4px ${getScoreColor(result.source_score || 0)})` } as any}
                   />
                 </svg>
                 <div className="absolute inset-0 flex items-center justify-center flex-col">
-                  <span className="text-xl font-bold" style={{ color: 'var(--color-danger)' }}>{((result.source_score || 0) * 100).toFixed(0)}%</span>
+                  <span className="text-xl font-bold" style={{ color: getScoreColor(result.source_score || 0) }}>{((result.source_score || 0) * 100).toFixed(0)}%</span>
                 </div>
               </div>
               <span className="text-[0.6rem] mt-2 font-bold uppercase tracking-wider text-[var(--color-text-muted)]">Origem IA</span>
@@ -175,14 +181,14 @@ export function ResultCard({ result, previewUrl }: ResultCardProps) {
                 <svg width="120" height="120" className="-rotate-90">
                   <circle cx="60" cy="60" r="50" fill="none" stroke="var(--color-border-default)" strokeWidth="4" strokeOpacity="0.3" />
                   <circle
-                    cx="60" cy="60" r="50" fill="none" stroke="var(--color-warning)" strokeWidth="5" strokeLinecap="round"
+                    cx="60" cy="60" r="50" fill="none" stroke={getScoreColor(result.tampering_score || 0)} strokeWidth="5" strokeLinecap="round"
                     strokeDasharray={2 * Math.PI * 50} strokeDashoffset={2 * Math.PI * 50 - ((result.tampering_score || 0) * 2 * Math.PI * 50)}
                     className="gauge-circle"
-                    style={{ filter: 'drop-shadow(0 0 4px var(--color-warning))' } as any}
+                    style={{ filter: `drop-shadow(0 0 4px ${getScoreColor(result.tampering_score || 0)})` } as any}
                   />
                 </svg>
                 <div className="absolute inset-0 flex items-center justify-center flex-col">
-                  <span className="text-xl font-bold" style={{ color: 'var(--color-warning)' }}>{((result.tampering_score || 0) * 100).toFixed(0)}%</span>
+                  <span className="text-xl font-bold" style={{ color: getScoreColor(result.tampering_score || 0) }}>{((result.tampering_score || 0) * 100).toFixed(0)}%</span>
                 </div>
               </div>
               <span className="text-[0.6rem] mt-2 font-bold uppercase tracking-wider text-[var(--color-text-muted)]">Edição</span>
