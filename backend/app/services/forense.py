@@ -3,6 +3,7 @@ import io
 import numpy as np
 import numpy.fft as fft
 import pywt  # Necessário instalar: pip install PyWavelets
+import cv2
 from PIL import Image, ImageChops
 from scipy.ndimage import gaussian_filter
 from .ml_service import predict_image_ai
@@ -76,34 +77,6 @@ def extract_metadata_flags(img: Image.Image) -> tuple[bool, bool]:
     return has_camera_exif, has_ai_signature
 
 
-def analyze_noise_prnu(img_array_or_gray: np.ndarray) -> float:
-    """
-    Isola o ruído de alta frequência (PRNU) usando Transformada Wavelet (DWT).
-    Ignora as estruturas da imagem para focar apenas no ruído do silício do sensor.
-    """
-    if img_array_or_gray.ndim == 3:
-        gray = np.mean(img_array_or_gray, axis=2)
-    else:
-        gray = img_array_or_gray
-
-    try:
-        # Decomposição em 1 nível usando filtro Daubechies 4
-        coeffs = pywt.dwt2(gray, "db4")
-        cA, (cH, cV, cD) = coeffs
-
-        # Zera a aproximação (cA) para destruir a estrutura da imagem
-        cA_zero = np.zeros_like(cA)
-
-        # Reconstrói a imagem apenas com os detalhes/ruídos
-        noise_residual = pywt.idwt2((cA_zero, (cH, cV, cD)), "db4")
-
-        return float(np.var(noise_residual))
-
-    except Exception:
-        # Fallback de segurança usando filtro Gaussiano caso pywt falhe
-        smoothed = gaussian_filter(gray, sigma=4)
-        noise_residual = gray - smoothed
-        return float(np.var(noise_residual))
 
 
 def analyze_cfa_artifacts(img_array_or_gray: np.ndarray) -> float:
@@ -135,9 +108,112 @@ def detect_beauty_filter(hsv_array: np.ndarray) -> bool:
     return False
 
 
+def analyze_fft_with_hough(gray_img: np.ndarray) -> dict:
+    """
+    Analisa o espectro de Fourier usando Transformada de Hough para detectar
+    linhas retas e padrões geométricos (indicativo de geração por rede neural).
+
+    Retorna métricas matemáticas e heatmap visual com linhas detectadas.
+    """
+    try:
+        # 1. Gera o espectro FFT
+        f = np.fft.fft2(gray_img.astype(float))
+        fshift = np.fft.fftshift(f)
+        magnitude = 20 * np.log(np.abs(fshift) + 1e-10)
+
+        # 2. Normaliza para 8-bits (0-255) para o OpenCV
+        magnitude_normalized = cv2.normalize(
+            magnitude, None, 0, 255, cv2.NORM_MINMAX, dtype=cv2.CV_8U
+        )
+
+        # 3. Binarização (destaca apenas os picos de alta frequência mais fortes)
+        _, thresh = cv2.threshold(magnitude_normalized, 180, 255, cv2.THRESH_BINARY)
+
+        # 4. Transformada de Hough Probabilística (detecta linhas retas)
+        lines = cv2.HoughLinesP(
+            thresh,
+            rho=1,
+            theta=np.pi / 180,
+            threshold=50,
+            minLineLength=30,
+            maxLineGap=5,
+        )
+
+        # Prepara imagem visual para o Frontend (RGB para desenhar linhas vermelhas)
+        visual_fft = cv2.cvtColor(magnitude_normalized, cv2.COLOR_GRAY2BGR)
+        lines_detected = 0
+
+        if lines is not None:
+            lines_detected = len(lines)
+            # Desenha linhas vermelhas em cima do espectro
+            for line in lines:
+                x1, y1, x2, y2 = line[0]
+                cv2.line(visual_fft, (x1, y1), (x2, y2), (0, 0, 255), 2)
+
+        # Converte para Base64
+        _, buffer = cv2.imencode(
+            ".jpg", visual_fft, [int(cv2.IMWRITE_JPEG_QUALITY), 80]
+        )
+        fft_base64 = base64.b64encode(buffer).decode("utf-8")
+
+        # Score: Mais linhas = mais provável IA
+        fft_score = min(1.0, lines_detected / 15.0)
+
+        return {
+            "fft_score": round(fft_score, 4),
+            "fft_lines_count": lines_detected,
+            "fft_heatmap_base64": f"data:image/jpeg;base64,{fft_base64}",
+        }
+
+    except Exception as e:
+        return {"fft_score": 0.5, "fft_lines_count": 0, "fft_heatmap_base64": ""}
+
+
+def analyze_prnu_variance(gray_img: np.ndarray) -> dict:
+    """
+    Isola o ruído usando Wavelets e mede a variância (caos do ruído).
+    Também gera um mapa de calor visual do ruído para o Frontend.
+
+    IAs tendem a criar texturas excessivamente limpas (baixa variância).
+    Câmeras reais geram ruído aleatório natural (alta variância).
+    """
+    try:
+        # 1. Extração do ruído usando Wavelets (Daubechies-4)
+        coeffs = pywt.dwt2(gray_img, "db4")
+        cA, (cH, cV, cD) = coeffs
+
+        # Zera a aproximação para sobrar apenas os detalhes (ruído)
+        cA_zero = np.zeros_like(cA)
+        noise_residual = pywt.idwt2((cA_zero, (cH, cV, cD)), "db4")
+
+        # 2. Calcula a variância do ruído
+        prnu_var = float(np.var(noise_residual))
+
+        # 3. Gera heatmap visual do ruído
+        # Amplifica o ruído invisível para ser visível ao olho humano
+        noise_amplified = np.clip(np.abs(noise_residual) * 10, 0, 255).astype(np.uint8)
+
+        # Aplica colormap VIRIDIS para visualização de ruído
+        noise_heatmap = cv2.applyColorMap(noise_amplified, cv2.COLORMAP_VIRIDIS)
+
+        # Converte para Base64
+        _, buffer = cv2.imencode(
+            ".jpg", noise_heatmap, [int(cv2.IMWRITE_JPEG_QUALITY), 80]
+        )
+        prnu_base64 = base64.b64encode(buffer).decode("utf-8")
+
+        return {
+            "prnu_var": round(prnu_var, 4),
+            "prnu_heatmap_base64": f"data:image/jpeg;base64,{prnu_base64}",
+        }
+
+    except Exception as e:
+        return {"prnu_var": 0.0, "prnu_heatmap_base64": ""}
+
+
 def analyze_image(image_data: bytes | str, allow_screenshot: bool = False) -> dict:
     """Pipeline forense principal. Suporta Base64 (testes) e Bytes puros (API Multipart).
-       Se allow_screenshot for False e detectar screenshot, aborta e pede confirmação."""
+    Se allow_screenshot for False e detectar screenshot, aborta e pede confirmação."""
     try:
         # Resolve a compatibilidade retroativa para não quebrar seus scripts de teste
         if isinstance(image_data, str):
@@ -152,7 +228,7 @@ def analyze_image(image_data: bytes | str, allow_screenshot: bool = False) -> di
 
         # Detecção de Screenshot (Sprint 12)
         is_screenshot, scr_reason, scr_metrics = analyze_screenshot(img)
-        
+
         # Se for print (ou ruído zero físico) e o usuário não autorizou ainda
         if is_screenshot and not allow_screenshot:
             return {
@@ -201,7 +277,6 @@ def analyze_image(image_data: bytes | str, allow_screenshot: bool = False) -> di
 
         # Usar paralelismo para as análises demoradas
         with ThreadPoolExecutor(max_workers=6) as executor:
-            future_prnu = executor.submit(analyze_noise_prnu, gray_original)
             future_cfa = executor.submit(analyze_cfa_artifacts, gray_original)
             future_beauty = executor.submit(detect_beauty_filter, hsv_array)
             future_ml = executor.submit(predict_image_ai, img)
@@ -209,7 +284,6 @@ def analyze_image(image_data: bytes | str, allow_screenshot: bool = False) -> di
             future_anatomy = executor.submit(analyze_anatomy, img)
             future_metadata = executor.submit(run_metadata_analysis, img)
 
-            prnu_noise_var = future_prnu.result()
             cfa_gradient = future_cfa.result()
             has_beauty_filter = future_beauty.result()
             raw_ml_score, is_ml_loaded = future_ml.result()
@@ -219,22 +293,23 @@ def analyze_image(image_data: bytes | str, allow_screenshot: bool = False) -> di
 
         # Extração de resultados das features paralelas
         cmfd_features = cmfd_report.raw_metrics.get("cloned_features", 0)
-        worst_iris_error = anatomy_report.raw_metrics.get("worst_iris_circularity_error_pct", 0)
+        worst_iris_error = anatomy_report.raw_metrics.get(
+            "worst_iris_circularity_error_pct", 0
+        )
         iris_symmetry_diff = anatomy_report.raw_metrics.get("iris_symmetry_diff_pct", 0)
         has_immunity_seal = metadata_report.raw_metrics.get("has_immunity_seal", False)
         effective_ml = min(raw_ml_score, 0.85)
 
-        # FFT (Mantido sequencial, já que usa numpy otimizado internamente)
-        f = fft.fft2(gray_original)
-        fshift = fft.fftshift(f)
-        magnitude_spectrum = 20 * np.log(np.abs(fshift) + 1e-10)
+        # FASE 2.1: FFT com Transformada de Hough (nova função com heatmap visual)
+        fft_data = analyze_fft_with_hough(gray_original)
+        fft_score = fft_data["fft_score"]
+        fft_lines_count = fft_data["fft_lines_count"]
+        fft_heatmap = fft_data["fft_heatmap_base64"]
 
-        h, w = magnitude_spectrum.shape
-        center_region = magnitude_spectrum[
-            h // 2 - 50 : h // 2 + 50, w // 2 - 50 : w // 2 + 50
-        ]
-        border_region = magnitude_spectrum.mean()
-        fft_score = max(0.0, min(1.0, (np.mean(center_region) - border_region) / 100.0))
+        # FASE 2.2: PRNU com Variância e Heatmap (nova função)
+        prnu_data = analyze_prnu_variance(gray_original)
+        prnu_noise_var = prnu_data["prnu_var"]  # Sobrescreve o valor antigo
+        prnu_heatmap = prnu_data["prnu_heatmap_base64"]
 
         brightness_var = float(np.var(img_array_original))
         entropia_approx = float(np.std(img_array_original))
@@ -271,7 +346,12 @@ def analyze_image(image_data: bytes | str, allow_screenshot: bool = False) -> di
             phase3_penalty += 0.20
 
         # SPRINT 11: Caça-Camaleão
-        if not is_screenshot and cfa_gradient < 3.0 and ela_score >= 0.60 and not has_camera_exif:
+        if (
+            not is_screenshot
+            and cfa_gradient < 3.0
+            and ela_score >= 0.60
+            and not has_camera_exif
+        ):
             phase3_penalty += 0.25
 
         if entropia_approx < 50.0 and effective_ml > 0.65 and not has_beauty_filter:
@@ -309,12 +389,14 @@ def analyze_image(image_data: bytes | str, allow_screenshot: bool = False) -> di
                 disqualified_tests.append(
                     "Luminance Variance (Desqualificado frente ao Certificado EXIF Original)"
                 )
-                
+
         # Zera os ruídos físicos se for Screenshot
         if is_screenshot:
             fft_weight = 0.0
             var_weight = 0.0
-            disqualified_tests.append("Noise/FFT Specialist (Desabilitado - Motivo: Print de Tela detectado)")
+            disqualified_tests.append(
+                "Noise/FFT Specialist (Desabilitado - Motivo: Print de Tela detectado)"
+            )
 
         # Cálculo da base estatística com Pesos Dinâmicos Filtrados
         base_stat_score = (
@@ -350,7 +432,7 @@ def analyze_image(image_data: bytes | str, allow_screenshot: bool = False) -> di
                 ml_weight = 0.70
             else:
                 ml_weight = 0.45
-                
+
             # Fluxo Otimizado para Screenshot: ML + Anatomia governam
             if is_screenshot:
                 ml_weight = min(0.90, ml_weight * 1.50)  # +50% no papel do ML
@@ -366,7 +448,7 @@ def analyze_image(image_data: bytes | str, allow_screenshot: bool = False) -> di
             # Mas a IA não possui filtro Bayer físico, então o CFA continua liso (< 3.0).
             if prnu_noise_var > 6.0 and cfa_gradient < 3.0 and not has_camera_exif:
                 porto_seguro_real = False  # Revoga o porto seguro falso
-                fake_score = max(fake_score, 0.75) # Puxa pro lado da IA
+                fake_score = max(fake_score, 0.75)  # Puxa pro lado da IA
 
         # Aplicação final do Porto Seguro
         if porto_seguro_real:
@@ -432,7 +514,9 @@ def analyze_image(image_data: bytes | str, allow_screenshot: bool = False) -> di
             "ela_score": round(ela_score, 2),
             "cmfd_features": cmfd_features,
             "anatomy_score": round(max(worst_iris_error, iris_symmetry_diff), 2),
-            "global_symmetry_diff_pct": round(anatomy_report.raw_metrics.get("global_symmetry_diff_pct", 0.0), 2),
+            "global_symmetry_diff_pct": round(
+                anatomy_report.raw_metrics.get("global_symmetry_diff_pct", 0.0), 2
+            ),
             "iris_symmetry_diff_pct": round(iris_symmetry_diff, 2),
             "worst_iris_circularity_error_pct": round(worst_iris_error, 2),
             "ml_score": round(raw_ml_score, 4) if is_ml_loaded else 0.0,
@@ -451,10 +535,16 @@ def analyze_image(image_data: bytes | str, allow_screenshot: bool = False) -> di
             "is_screenshot": is_screenshot,
             "requires_confirmation": False,
             "screenshot_reason": scr_reason if is_screenshot else "",
-            "message": "Análise otimizada aplicada por detecção de print de tela." if is_screenshot else "",
+            "message": "Análise otimizada aplicada por detecção de print de tela."
+            if is_screenshot
+            else "",
             "ela_heatmap_full": f"data:image/jpeg;base64,{ela_base64}"
             if ela_base64
             else "",
+            # Novos heatmaps visuais (Fase 2)
+            "fft_heatmap": fft_heatmap if fft_heatmap else "",
+            "fft_lines_count": fft_lines_count,
+            "prnu_heatmap": prnu_heatmap if prnu_heatmap else "",
         }
     except Exception as e:
         raise ValueError("Erro no processamento forense da imagem.") from e

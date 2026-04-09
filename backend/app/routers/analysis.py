@@ -60,14 +60,16 @@ async def get_credits(credentials: HTTPAuthorizationCredentials = Depends(securi
 async def get_history(
     page: int = 1,
     per_page: int = 10,
-    credentials: HTTPAuthorizationCredentials = Depends(security)
+    credentials: HTTPAuthorizationCredentials = Depends(security),
 ):
     """Retorna o histórico de análises do usuário autenticado (paginado)."""
     authorization = f"Bearer {credentials.credentials}"
     async with AsyncClient(timeout=10.0) as client:
         try:
             user_id = await authenticate_user(client, authorization)
-            data = await get_user_analyses(client, user_id, page=page, per_page=per_page)
+            data = await get_user_analyses(
+                client, user_id, page=page, per_page=per_page
+            )
             return data
         except HTTPException:
             raise
@@ -77,8 +79,7 @@ async def get_history(
 
 @router.delete("/history/{record_id}")
 async def delete_history_item(
-    record_id: str,
-    credentials: HTTPAuthorizationCredentials = Depends(security)
+    record_id: str, credentials: HTTPAuthorizationCredentials = Depends(security)
 ):
     """Exclui um registro do histórico do usuário."""
     authorization = f"Bearer {credentials.credentials}"
@@ -87,7 +88,10 @@ async def delete_history_item(
             user_id = await authenticate_user(client, authorization)
             success = await delete_analysis_record(client, user_id, record_id)
             if not success:
-                raise HTTPException(status_code=400, detail="Não foi possível excluir o registro ou você não tem permissão.")
+                raise HTTPException(
+                    status_code=400,
+                    detail="Não foi possível excluir o registro ou você não tem permissão.",
+                )
             return {"message": "Registro excluído com sucesso."}
         except HTTPException:
             raise
@@ -243,6 +247,10 @@ async def analyze_endpoint(
             ml_score=result.get("ml_score", 0.0),
             fake_score=fake_score,
             ela_heatmap_full=result.get("ela_heatmap_full", ""),
+            # Fase 2: FFT com Hough + PRNU com Variância
+            fft_heatmap=result.get("fft_heatmap", ""),
+            fft_lines_count=result.get("fft_lines_count", 0),
+            prnu_heatmap=result.get("prnu_heatmap", ""),
             upsell_message="Quer o relatório completo com PDF, heatmap em alta qualidade e análise técnica detalhada por apenas R$ 49,90? Clique aqui.",
             credits_remaining=credits_left,
             reports_remaining=reports_left,

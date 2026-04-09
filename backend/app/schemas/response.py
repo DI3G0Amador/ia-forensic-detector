@@ -1,42 +1,110 @@
 from pydantic import BaseModel, Field
 from typing import Optional
 
+
 class AnalysisResponse(BaseModel):
     """Schema de resposta do endpoint de análise forense."""
-    ia_probability_percent: float = Field(..., description="Probabilidade de IA em percentual (0-100)")
-    classification_text: str = Field(..., description="Texto descritivo da classificação")
-    classification: str = Field(..., description="Classificação categórica: 'Provável IA', 'Provável real' ou 'Incerto'")
-    
+
+    ia_probability_percent: float = Field(
+        ..., description="Probabilidade de IA em percentual (0-100)"
+    )
+    classification_text: str = Field(
+        ..., description="Texto descritivo da classificação"
+    )
+    classification: str = Field(
+        ...,
+        description="Classificação categórica: 'Provável IA', 'Provável real' ou 'Incerto'",
+    )
+
     # Detecção de Screenshot (Sprint 12)
-    is_screenshot: bool = Field(False, description="Verdadeiro se for um print de tela detectado")
-    requires_confirmation: bool = Field(False, description="Verdadeiro se requer confirmação do usuário (Pre-Check)")
-    screenshot_reason: Optional[str] = Field(None, description="Motivo pelo qual a imagem foi classificada como print")
+    is_screenshot: bool = Field(
+        False, description="Verdadeiro se for um print de tela detectado"
+    )
+    requires_confirmation: bool = Field(
+        False, description="Verdadeiro se requer confirmação do usuário (Pre-Check)"
+    )
+    screenshot_reason: Optional[str] = Field(
+        None, description="Motivo pelo qual a imagem foi classificada como print"
+    )
 
     # Métricas forenses físicas e neurais
-    received_size: str = Field(..., description="Dimensões originais da evidência (LxA)")
-    ela_score: float = Field(..., description="Índice de anomalia de compressão (Error Level Analysis)")
-    prnu_var: float = Field(..., description="Variância do ruído microscópico de silício do sensor (PRNU/Wavelet)")
-    cfa_grad: float = Field(..., description="Gradiente de interpolação da matriz de filtro de cor (CFA/Bayer)")
-    ml_score: float = Field(..., description="Confiança bruta do modelo de Machine Learning (ViT/Swin)")
-    fake_score: float = Field(..., description="Score matemático final da fusão híbrida (0-1)")
-    
+    received_size: str = Field(
+        ..., description="Dimensões originais da evidência (LxA)"
+    )
+    ela_score: float = Field(
+        ..., description="Índice de anomalia de compressão (Error Level Analysis)"
+    )
+    prnu_var: float = Field(
+        ...,
+        description="Variância do ruído microscópico de silício do sensor (PRNU/Wavelet)",
+    )
+    cfa_grad: float = Field(
+        ...,
+        description="Gradiente de interpolação da matriz de filtro de cor (CFA/Bayer)",
+    )
+    ml_score: float = Field(
+        ..., description="Confiança bruta do modelo de Machine Learning (ViT/Swin)"
+    )
+    fake_score: float = Field(
+        ..., description="Score matemático final da fusão híbrida (0-1)"
+    )
+
     # Visuais e Evidências
-    ela_heatmap_full: Optional[str] = Field(None, description="Data URI do heatmap ELA em base64 para renderização imediata")
-    thumbnail: Optional[str] = Field(None, description="Miniatura leve (~5-10KB) para exibição no histórico")
-    
+    ela_heatmap_full: Optional[str] = Field(
+        None, description="Data URI do heatmap ELA em base64 para renderização imediata"
+    )
+    thumbnail: Optional[str] = Field(
+        None, description="Miniatura leve (~5-10KB) para exibição no histórico"
+    )
+
+    # Fase 2: FFT com Hough + PRNU com Variância (Heatmaps visuais)
+    fft_heatmap: Optional[str] = Field(
+        None,
+        description="Data URI do espectro FFT com linhas detectadas (Hough Transform)",
+    )
+    fft_lines_count: Optional[int] = Field(
+        None, description="Quantidade de linhas retas detectadas no espectro FFT"
+    )
+    prnu_heatmap: Optional[str] = Field(
+        None, description="Data URI do mapa de calor do ruído PRNU (Wavelet/VIRIDIS)"
+    )
+
     # Sistema Freemium (PocketBase)
-    upsell_message: str = Field(..., description="Mensagem de upsell para conversão do relatório pago")
-    credits_remaining: int = Field(..., description="Saldo de créditos restantes do usuário")
-    reports_remaining: int = Field(0, description="Saldo de créditos de relatório restantes do usuário")
-    credit_used: bool = Field(..., description="Flag booleana indicando se um crédito foi descontado nesta transação")
-    credit_message: str = Field(..., description="Mensagem de status sobre o consumo de crédito")
-    plan: Optional[str] = Field(None, description="Plano atual do usuário (free, basic, advanced, pro)")
-    
+    upsell_message: str = Field(
+        ..., description="Mensagem de upsell para conversão do relatório pago"
+    )
+    credits_remaining: int = Field(
+        ..., description="Saldo de créditos restantes do usuário"
+    )
+    reports_remaining: int = Field(
+        0, description="Saldo de créditos de relatório restantes do usuário"
+    )
+    credit_used: bool = Field(
+        ...,
+        description="Flag booleana indicando se um crédito foi descontado nesta transação",
+    )
+    credit_message: str = Field(
+        ..., description="Mensagem de status sobre o consumo de crédito"
+    )
+    plan: Optional[str] = Field(
+        None, description="Plano atual do usuário (free, basic, advanced, pro)"
+    )
+
     # Sistema Multi-Agentes (CrewAI Supervisor)
-    supervisor_explanation: Optional[str] = Field(None, description="Explicação em linguagem natural do Supervisor IA")
-    supervisor_confidence: Optional[int] = Field(None, description="Nível de confiança do Supervisor (0-100)")
-    supervisor_justification: Optional[str] = Field(None, description="Resumo técnico dos fatores decisivos")
-    agent_reports: Optional[list] = Field(None, description="Relatórios individuais dos agentes especialistas")
-    
+    supervisor_explanation: Optional[str] = Field(
+        None, description="Explicação em linguagem natural do Supervisor IA"
+    )
+    supervisor_confidence: Optional[int] = Field(
+        None, description="Nível de confiança do Supervisor (0-100)"
+    )
+    supervisor_justification: Optional[str] = Field(
+        None, description="Resumo técnico dos fatores decisivos"
+    )
+    agent_reports: Optional[list] = Field(
+        None, description="Relatórios individuais dos agentes especialistas"
+    )
+
     # Identificador para download (Sprint 5)
-    analysis_id: Optional[str] = Field(None, description="ID interno da análise para geração do laudo PDF")
+    analysis_id: Optional[str] = Field(
+        None, description="ID interno da análise para geração do laudo PDF"
+    )

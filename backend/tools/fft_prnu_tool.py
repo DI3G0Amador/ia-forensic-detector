@@ -31,6 +31,7 @@ def run_noise_fft_analysis(
         prnu_var = precomputed["prnu_var"]
         cfa_grad = precomputed.get("cfa_grad", 0.0)
         fft_score = precomputed.get("fft_score", 0.5)
+        fft_lines = precomputed.get("fft_lines_count", 0)
 
         # ===== Interpretação composta =====
         prnu_is_real = prnu_var > 4.5
@@ -50,7 +51,7 @@ def run_noise_fft_analysis(
         else:
             real_signals += 1
 
-        if fft_score > 0.5:
+        if fft_score > 0.5 or fft_lines > 5:
             ia_signals += 1
 
         total_signals = ia_signals + real_signals
@@ -84,6 +85,11 @@ def run_noise_fft_analysis(
                 f"o padrão Bayer tem gradientes suaves (CFA={cfa_grad:.1f}), possível IA"
             )
 
+        if fft_lines > 0:
+            details.append(
+                f"detectadas {fft_lines} linhas de interferência espectral (Hough Transform)"
+            )
+
         if score > 0.55:
             lead = "A análise física da imagem apresenta indícios de geração por IA"
         elif score < 0.35:
@@ -102,6 +108,7 @@ def run_noise_fft_analysis(
                 "prnu_var": round(prnu_var, 4),
                 "cfa_grad": round(cfa_grad, 2),
                 "fft_score": round(fft_score, 4),
+                "fft_lines_count": fft_lines,
                 "from_precomputed": True,
             },
         )

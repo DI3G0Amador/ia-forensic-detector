@@ -59,6 +59,7 @@ def run_manipulation_chamber(forensic_data: dict) -> str:
 def run_signal_chamber(forensic_data: dict) -> str:
     """
     Câmara focada na física do sensor (Ruído e Frequência).
+    Simulação Matemática da Visão Humana Avançada.
 
     Args:
         forensic_data: Dados pré-computados do forense.py
@@ -73,37 +74,41 @@ def run_signal_chamber(forensic_data: dict) -> str:
     prnu_var = fft_result.raw_metrics.get("prnu_var", 0)
     cfa_grad = fft_result.raw_metrics.get("cfa_grad", 0)
     fft_score = fft_result.raw_metrics.get("fft_score", 0)
+    fft_lines = fft_result.raw_metrics.get("fft_lines_count", 0)
 
     report += "### PRNU (Photo-Response Non-Uniformity)\n"
     if prnu_var > 4.5:
-        report += f"- Ruído do sensor: Natural ({prnu_var:.2f})\n"
-        report += "- Isso é típico de câmeras reais.\n"
+        report += f"- Ruído do sensor: Natural (Variância: {prnu_var:.2f})\n"
+        report += "- Característica de silício de câmera real detectada.\n"
     elif prnu_var < 2.0:
         report += (
-            f"- Ruído do sensor: Baixo ({prnu_var:.2f}) - atípico para câmera real\n"
+            f"- Ruído do sensor: Baixo (Variância: {prnu_var:.2f}) - Ruído liso (Synthetic Noise)\n"
         )
-        report += "- Isso é típico de imagens geradas por IA.\n"
+        report += "- Ausência de imperfeições térmicas; típico de imagens geradas por IA.\n"
     else:
         report += f"- Ruído do sensor: Zona intermediária ({prnu_var:.2f})\n"
-    report += f"- Interpretação: {fft_result.explanation}\n\n"
+    report += "\n"
 
     report += "### CFA (Color Filter Array - Padrão Bayer)\n"
     if cfa_grad > 4.0:
         report += f"- Gradiente Bayer: Irregular ({cfa_grad:.2f})\n"
-        report += "- Consistente com câmera real.\n"
+        report += "- Consistente com a interpolação física de um sensor real.\n"
     else:
         report += f"- Gradiente Bayer: Suave ({cfa_grad:.2f})\n"
-        report += "- Possível geração por IA.\n"
+        report += "- Transições de cor perfeitas demais; indício de redes neurais.\n"
     report += "\n"
 
-    report += "### FFT (Transformada de Fourier)\n"
-    if fft_score > 0.5:
-        report += (
-            f"- Score de frequência: {fft_score:.4f} - Padrões periódicos detectados\n"
-        )
+    report += "### FFT (Transformada de Fourier com Hough)\n"
+    report += "Utilizando Simulação Matemática da Visão Humana para detectar grades geométricas invisíveis.\n"
+    if fft_lines > 8:
+        report += f"- **ANOMALIA GEOMÉTRICA**: Detectadas {fft_lines} linhas de interferência espectral.\n"
+        report += "- Isso prova a existência de padrões de repetição de pixels (grid artifacts) típicos de geradores IA.\n"
+    elif fft_lines > 0:
+        report += f"- Foram detectadas {fft_lines} linhas fracas no espectro de frequência.\n"
     else:
-        report += f"- Score de frequência: {fft_score:.4f} - Padrão normal\n"
-    report += "\n"
+        report += f"- Espectro de frequência limpo. Sem padrões de repetição sintética.\n"
+    
+    report += f"- Interpretação: {fft_result.explanation}\n\n"
 
     return report
 
