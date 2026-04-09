@@ -138,39 +138,71 @@ export function ResultCard({ result, previewUrl }: ResultCardProps) {
   const tabs = [
     { id: 'original', label: 'Original', src: previewUrl || result.thumbnail || '', color: 'var(--color-text-primary)' },
     { id: 'ela', label: 'Espectro ELA', src: result.ela_heatmap_full || '', color: 'var(--color-warning)' },
-    { id: 'fft', label: 'Frequência FFT', src: result.fft_heatmap || '', color: 'var(--color-danger)' },
     { id: 'prnu', label: 'Ruído PRNU', src: result.prnu_heatmap || '', color: 'var(--color-accent)' }
-  ].filter(tab => tab.src) as { id: 'original' | 'ela' | 'fft' | 'prnu', label: string, src: string, color: string }[]
+  ].filter(tab => tab.src) as { id: 'original' | 'ela' | 'prnu', label: string, src: string, color: string }[]
+
+  const cleanDescription = result.classification_text.replace(/^Probabilidade de IA: [\d.]+% - /i, '')
 
   return (
     <motion.div className="space-y-6" variants={containerVariants} initial="hidden" animate="visible">
       {/* Gauge principal */}
-      <motion.div variants={itemVariants} className="card p-8">
-        <div className="flex flex-col md:flex-row items-center gap-8">
-          <div className="relative shrink-0">
-            <svg width="180" height="180" className="-rotate-90">
-              <circle cx="90" cy="90" r={radius} fill="none" stroke="var(--color-border-default)" strokeWidth="6" strokeOpacity="0.5" />
-              <circle
-                cx="90" cy="90" r={radius} fill="none" stroke={style.color} strokeWidth="7" strokeLinecap="round"
-                strokeDasharray={circumference} strokeDashoffset={circumference - progress}
-                className="gauge-circle"
-                style={{ '--gauge-circumference': circumference, '--gauge-offset': circumference - progress, filter: `drop-shadow(0 0 6px ${style.color})` } as any}
-              />
-            </svg>
-            <div className="absolute inset-0 flex flex-col items-center justify-center">
-              <span className="text-4xl font-bold tracking-tight" style={{ color: style.color }}>{percentage.toFixed(1)}%</span>
-              <span className="text-[0.65rem] mt-1 font-medium tracking-wider uppercase text-[var(--color-text-muted)]">probabilidade IA</span>
+      {/* Header com Dual Gauge */}
+      <motion.div variants={itemVariants} className="card p-6 md:p-8 bg-gradient-to-br from-[var(--color-bg-elevated)] to-[var(--color-bg-secondary)] border-b-2 border-accent-glow">
+        <div className="flex flex-col md:flex-row items-center gap-10">
+          <div className="flex gap-6 shrink-0">
+            {/* Gauge de Origem (IA) */}
+            <div className="flex flex-col items-center">
+              <div className="relative">
+                <svg width="120" height="120" className="-rotate-90">
+                  <circle cx="60" cy="60" r="50" fill="none" stroke="var(--color-border-default)" strokeWidth="4" strokeOpacity="0.3" />
+                  <circle
+                    cx="60" cy="60" r="50" fill="none" stroke="var(--color-danger)" strokeWidth="5" strokeLinecap="round"
+                    strokeDasharray={2 * Math.PI * 50} strokeDashoffset={2 * Math.PI * 50 - ((result.source_score || 0) * 2 * Math.PI * 50)}
+                    className="gauge-circle"
+                    style={{ filter: 'drop-shadow(0 0 4px var(--color-danger))' } as any}
+                  />
+                </svg>
+                <div className="absolute inset-0 flex items-center justify-center flex-col">
+                  <span className="text-xl font-bold" style={{ color: 'var(--color-danger)' }}>{((result.source_score || 0) * 100).toFixed(0)}%</span>
+                </div>
+              </div>
+              <span className="text-[0.6rem] mt-2 font-bold uppercase tracking-wider text-[var(--color-text-muted)]">Origem IA</span>
+            </div>
+
+            {/* Gauge de Integridade (Edição) */}
+            <div className="flex flex-col items-center">
+              <div className="relative">
+                <svg width="120" height="120" className="-rotate-90">
+                  <circle cx="60" cy="60" r="50" fill="none" stroke="var(--color-border-default)" strokeWidth="4" strokeOpacity="0.3" />
+                  <circle
+                    cx="60" cy="60" r="50" fill="none" stroke="var(--color-warning)" strokeWidth="5" strokeLinecap="round"
+                    strokeDasharray={2 * Math.PI * 50} strokeDashoffset={2 * Math.PI * 50 - ((result.tampering_score || 0) * 2 * Math.PI * 50)}
+                    className="gauge-circle"
+                    style={{ filter: 'drop-shadow(0 0 4px var(--color-warning))' } as any}
+                  />
+                </svg>
+                <div className="absolute inset-0 flex items-center justify-center flex-col">
+                  <span className="text-xl font-bold" style={{ color: 'var(--color-warning)' }}>{((result.tampering_score || 0) * 100).toFixed(0)}%</span>
+                </div>
+              </div>
+              <span className="text-[0.6rem] mt-2 font-bold uppercase tracking-wider text-[var(--color-text-muted)]">Edição</span>
             </div>
           </div>
+
           <div className="flex-1 text-center md:text-left">
-            <div className="flex items-center justify-center md:justify-start gap-3 mb-4">
-              <Icon className="w-7 h-7" style={{ color: style.color }} />
-              <span className={style.badge} style={{ fontSize: '0.8rem', padding: '0.35rem 1rem' }}>{style.label}</span>
+            <div className="flex flex-wrap items-center justify-center md:justify-start gap-4 mb-4">
+              <div className="flex items-center gap-2">
+                <Icon className="w-6 h-6" style={{ color: style.color }} />
+                <span className={style.badge}>{style.label}</span>
+              </div>
+              <div className="hidden md:block w-px h-6 bg-white/10" />
+              <div className={`px-3 py-1 rounded-full text-[0.65rem] font-bold border ${result.credit_used ? 'bg-amber-500/10 text-amber-500 border-amber-500/20' : 'bg-blue-500/10 text-blue-500 border-blue-500/20'}`}>
+                {result.credit_message} ({result.credits_remaining} restantes)
+              </div>
             </div>
-            <p className="text-sm leading-relaxed mb-5" style={{ color: 'var(--color-text-secondary)' }}>{result.classification_text}</p>
-            <div className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-medium" style={{ background: result.credit_used ? 'var(--color-warning-glow)' : 'var(--color-success-glow)', color: result.credit_used ? 'var(--color-warning)' : 'var(--color-success)', border: `1px solid ${result.credit_used ? 'rgba(245,158,11,0.2)' : 'rgba(0,180,255,0.2)'}` }}>
-              {result.credit_message} — {result.credits_remaining} créditos restantes
-            </div>
+            
+            <p className="text-base font-medium mb-2 text-[var(--color-text-primary)]">Conclusão Analítica</p>
+            <p className="text-sm leading-relaxed text-[var(--color-text-secondary)] opacity-90">{cleanDescription}</p>
           </div>
         </div>
       </motion.div>
