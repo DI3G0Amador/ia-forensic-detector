@@ -57,14 +57,18 @@ async def get_credits(credentials: HTTPAuthorizationCredentials = Depends(securi
 
 
 @router.get("/history")
-async def get_history(credentials: HTTPAuthorizationCredentials = Depends(security)):
-    """Retorna o histórico de análises do usuário autenticado."""
+async def get_history(
+    page: int = 1,
+    per_page: int = 10,
+    credentials: HTTPAuthorizationCredentials = Depends(security)
+):
+    """Retorna o histórico de análises do usuário autenticado (paginado)."""
     authorization = f"Bearer {credentials.credentials}"
     async with AsyncClient(timeout=10.0) as client:
         try:
             user_id = await authenticate_user(client, authorization)
-            items = await get_user_analyses(client, user_id)
-            return {"items": items, "totalItems": len(items)}
+            data = await get_user_analyses(client, user_id, page=page, per_page=per_page)
+            return data
         except HTTPException:
             raise
         except Exception as e:

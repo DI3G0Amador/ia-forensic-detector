@@ -27,17 +27,19 @@ export function HistoryPage() {
   const [filter, setFilter] = useState<FilterType>('all')
   const [expandedId, setExpandedId] = useState<string | null>(null)
   const { isAuthenticated } = useAuthStore()
-  const fetchedRef = useRef(false)
+  const [page, setPage] = useState(1)
+  const [totalPages, setTotalPages] = useState(1)
   const [deletingId, setDeletingId] = useState<string | null>(null)
 
   useEffect(() => {
-    if (!isAuthenticated || fetchedRef.current) return
-    fetchedRef.current = true
+    if (!isAuthenticated) return
 
     async function fetchHistory() {
+      setLoading(true)
       try {
-        const response = await api.get('/analysis/history')
+        const response = await api.get(`/analysis/history?page=${page}&per_page=10`)
         setRecords(response.data.items || [])
+        setTotalPages(response.data.totalPages || 1)
       } catch (err) {
         console.error('Erro ao buscar histórico:', err)
       } finally {
@@ -45,7 +47,7 @@ export function HistoryPage() {
       }
     }
     fetchHistory()
-  }, [isAuthenticated])
+  }, [isAuthenticated, page])
 
   const handleDelete = async (id: string) => {
     if (!confirm('Deseja realmente excluir este registro?')) return
@@ -122,8 +124,18 @@ export function HistoryPage() {
       </div>
 
       {loading ? (
-        <div className="card p-12 text-center">
-          <p style={{ color: 'var(--color-text-muted)' }}>Carregando...</p>
+        <div className="space-y-4">
+          {[...Array(5)].map((_, i) => (
+            <div key={i} className="card p-4 flex items-center gap-4">
+              <div className="w-16 h-16 rounded-lg bg-[var(--color-bg-secondary)] animate-pulse" />
+              <div className="w-10 h-10 rounded-lg bg-[var(--color-bg-secondary)] animate-pulse" />
+              <div className="flex-1 space-y-2">
+                <div className="h-4 bg-[var(--color-bg-secondary)] rounded w-1/3 animate-pulse" />
+                <div className="h-3 bg-[var(--color-bg-secondary)] rounded w-1/4 animate-pulse" />
+              </div>
+              <div className="w-12 h-6 bg-[var(--color-bg-secondary)] rounded animate-pulse" />
+            </div>
+          ))}
         </div>
       ) : filteredRecords.length === 0 ? (
         <div className="card p-12 text-center">
@@ -232,6 +244,42 @@ export function HistoryPage() {
           })}
         </div>
       )}
+
+      {/* Pagination Controls */}
+      {!loading && totalPages > 1 && (
+        <div className="flex items-center justify-center gap-2 mt-6">
+          <button
+            onClick={() => setPage((p) => Math.max(1, p - 1))}
+            disabled={page === 1}
+            className="px-3 py-1.5 rounded-lg text-sm font-medium transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+            style={{
+              background: 'var(--color-bg-secondary)',
+              color: 'var(--color-text-primary)',
+              border: '1px solid var(--color-border-subtle)',
+            }}
+          >
+            Anterior
+          </button>
+          
+          <span className="text-sm font-medium" style={{ color: 'var(--color-text-muted)' }}>
+            Página {page} de {totalPages}
+          </span>
+          
+          <button
+            onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+            disabled={page === totalPages}
+            className="px-3 py-1.5 rounded-lg text-sm font-medium transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+            style={{
+              background: 'var(--color-bg-secondary)',
+              color: 'var(--color-text-primary)',
+              border: '1px solid var(--color-border-subtle)',
+            }}
+          >
+            Próximo
+          </button>
+        </div>
+      )}
     </div>
   )
 }
+

@@ -246,24 +246,33 @@ async def save_analysis_log(
         return None
 
 
-async def get_user_analyses(client: AsyncClient, user_id: str) -> list[dict]:
-    """Busca o histórico de análises do usuário via admin token."""
+async def get_user_analyses(client: AsyncClient, user_id: str, page: int = 1, per_page: int = 10) -> dict:
+    """Busca o histórico de análises do usuário via admin token com paginação."""
     try:
         admin_token = await _get_admin_token(client)
-        # GET simples sem nenhum query param (evita bug do PocketBase v0.23)
+        # Filtra por user e ordena por data no DB
         response = await client.get(
             f"{POCKETBASE_URL}/api/collections/analyses/records",
+            params={
+                "filter": f"user = '{user_id}'",
+                "sort": "-created",
+                "page": page,
+                "perPage": per_page
+            },
             headers={"Authorization": admin_token},
         )
         response.raise_for_status()
-        all_items = response.json().get("items", [])
-        # Filtra por user e ordena por data no Python
-        user_items = [i for i in all_items if i.get("user") == user_id]
-        user_items.sort(key=lambda x: x.get("created", ""), reverse=True)
-        return user_items
+        data = response.json()
+        return {
+            "items": data.get("items", []),
+            "totalItems": data.get("totalItems", 0),
+            "page": data.get("page", 1),
+            "perPage": data.get("perPage", 10),
+            "totalPages": data.get("totalPages", 1)
+        }
     except Exception as e:
         logger.error(f"[HISTORY] Erro: {e}")
-        return []
+        return {"items": [], "totalItems": 0, "page": page, "perPage": per_page, "totalPages": 0}
 
 
 async def delete_analysis_record(

@@ -184,7 +184,9 @@ def analyze_image(image_data: bytes | str, allow_screenshot: bool = False) -> di
             ela_score, ela_base64 = simple_ela(img)
             ela_weight = min(1.0, ela_score / 2.0)
 
-        # FASE 2: Análises Físicas em Resolução Original ou Crop de Segurança
+        from concurrent.futures import ThreadPoolExecutor
+
+        # FASE 2 & 3 Paralelizadas: Análises Físicas, ML e Clonagem
         img_for_physics = img
         if max(width, height) > MAX_IMAGE_DIMENSION:
             left = (width - MAX_IMAGE_DIMENSION) / 2
@@ -195,13 +197,34 @@ def analyze_image(image_data: bytes | str, allow_screenshot: bool = False) -> di
 
         img_array_original = np.array(img_for_physics.convert("RGB"))
         hsv_array = np.array(img_for_physics.convert("HSV"))
-
         gray_original = np.mean(img_array_original, axis=2).astype(float)
-        prnu_noise_var = analyze_noise_prnu(gray_original)
-        cfa_gradient = analyze_cfa_artifacts(gray_original)
-        has_beauty_filter = detect_beauty_filter(hsv_array)
 
-        # FFT
+        # Usar paralelismo para as análises demoradas
+        with ThreadPoolExecutor(max_workers=6) as executor:
+            future_prnu = executor.submit(analyze_noise_prnu, gray_original)
+            future_cfa = executor.submit(analyze_cfa_artifacts, gray_original)
+            future_beauty = executor.submit(detect_beauty_filter, hsv_array)
+            future_ml = executor.submit(predict_image_ai, img)
+            future_cmfd = executor.submit(analyze_cloning_cmfd, img)
+            future_anatomy = executor.submit(analyze_anatomy, img)
+            future_metadata = executor.submit(run_metadata_analysis, img)
+
+            prnu_noise_var = future_prnu.result()
+            cfa_gradient = future_cfa.result()
+            has_beauty_filter = future_beauty.result()
+            raw_ml_score, is_ml_loaded = future_ml.result()
+            cmfd_report = future_cmfd.result()
+            anatomy_report = future_anatomy.result()
+            metadata_report = future_metadata.result()
+
+        # Extração de resultados das features paralelas
+        cmfd_features = cmfd_report.raw_metrics.get("cloned_features", 0)
+        worst_iris_error = anatomy_report.raw_metrics.get("worst_iris_circularity_error_pct", 0)
+        iris_symmetry_diff = anatomy_report.raw_metrics.get("iris_symmetry_diff_pct", 0)
+        has_immunity_seal = metadata_report.raw_metrics.get("has_immunity_seal", False)
+        effective_ml = min(raw_ml_score, 0.85)
+
+        # FFT (Mantido sequencial, já que usa numpy otimizado internamente)
         f = fft.fft2(gray_original)
         fshift = fft.fftshift(f)
         magnitude_spectrum = 20 * np.log(np.abs(fshift) + 1e-10)
@@ -215,21 +238,6 @@ def analyze_image(image_data: bytes | str, allow_screenshot: bool = False) -> di
 
         brightness_var = float(np.var(img_array_original))
         entropia_approx = float(np.std(img_array_original))
-        # FASE 3: Machine Learning e Clonagem
-        raw_ml_score, is_ml_loaded = predict_image_ai(img)
-        effective_ml = min(raw_ml_score, 0.85)
-
-        cmfd_report = analyze_cloning_cmfd(img)
-        cmfd_features = cmfd_report.raw_metrics.get("cloned_features", 0)
-
-        anatomy_report = analyze_anatomy(img)
-        worst_iris_error = anatomy_report.raw_metrics.get(
-            "worst_iris_circularity_error_pct", 0
-        )
-        iris_symmetry_diff = anatomy_report.raw_metrics.get("iris_symmetry_diff_pct", 0)
-
-        metadata_report = run_metadata_analysis(img)
-        has_immunity_seal = metadata_report.raw_metrics.get("has_immunity_seal", False)
 
         # FASE 4: Fusão de Dados e Limiares (RECALIBRADO para evitar Falsos Positivos)
         avg_brightness = float(np.mean(img_array_original))
