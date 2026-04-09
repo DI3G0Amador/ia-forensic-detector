@@ -279,6 +279,10 @@ Responda EXCLUSIVAMENTE em JSON:
 
     # Parse JSON
     cleaned = raw.strip()
+    # Remove caracteres de controle (0-31) que quebram o json.loads
+    import re as _re
+    cleaned = _re.sub(r'[\x00-\x1f\x7f-\x9f]', '', cleaned)
+
     start = cleaned.find("{")
     end = cleaned.rfind("}") + 1
     if start >= 0 and end > start:

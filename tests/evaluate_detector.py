@@ -21,15 +21,22 @@ GROUND_TRUTH_FILE = Path(__file__).parent / "ground_truth.csv"
 OUTPUT_CSV = Path(__file__).parent / "evaluation_results.csv"
 
 CLASS_TO_LABEL = {
+    # Classificações da Matriz 2D e Motor Calibrado
     "Provável IA": 1,
+    "Gerada por IA": 1,
     "IA (Aberrações Biológicas)": 1,
     "IA (Com Edição de Photoshop)": 1,
+    "IA (Grid de Frequência Detectado)": 1,
+    
     "Provável real": 0,
-    "Provável real (Possível Edição Leve)": 0,
+    "Câmera Real": 0,
     "Real (Autenticidade de Hardware)": 0,
     "Real (Com Edição de Photoshop)": 0,
-    "Manipulação Humana (Photoshop)": 0, # Faremos 0 pois a origem primária era foto, mas no futuro poderíamos criar classe 2.
-    "Incerto": 0
+    "Provável real (Possível Edição Leve)": 0,
+    "Manipulação Humana (Photoshop)": 0,
+    
+    "Incerto": 0,
+    "Origem Incerta": 0
 }
 
 
@@ -91,7 +98,7 @@ def main():
     init_ml_model()
     
     if args.crew:
-        print("\n🤖 MODO CREWAI ATIVADO — Supervisor analisará cada imagem\n")
+        print("\nMODO CREWAI ATIVADO - Supervisor analisara cada imagem\n")
     
     test_cases = load_ground_truth()
     if not test_cases:
@@ -124,16 +131,19 @@ def main():
                 "true_label": case["true_label"],
                 "predicted_class": pred_class,
                 "fake_score": api_result.get("fake_score", 0),
+                "source_score": api_result.get("source_score", 0),
+                "tampering_score": api_result.get("tampering_score", 0),
                 "ml_score": api_result.get("ml_score", 0),
                 "ela_score": api_result.get("ela_score", 0),
                 "prnu_var": api_result.get("prnu_var", 0),
                 "cfa_grad": api_result.get("cfa_grad", 0),
+                "laplace_var": api_result.get("laplace_var", 0),
+                "rotation_stress": api_result.get("rotation_stress_score", 0),
                 "cmfd_features": api_result.get("cmfd_features", 0),
                 "anatomy_score": api_result.get("anatomy_score", 0),
                 "is_screenshot": api_result.get("is_screenshot", False),
-                "screenshot_reason": api_result.get("screenshot_reason", ""),
                 "absolute_trigger": api_result.get("absolute_trigger", ""),
-                "disqualified_tests": " | ".join(api_result.get("disqualified_tests", [])),
+                "disqualified_tests": " | ".join(api_result.get("disqualified_tests", []) or []),
             }
             
             # Modo CrewAI: adiciona colunas do Supervisor + Agentes

@@ -418,8 +418,13 @@ def analyze_image(image_data: bytes | str, allow_screenshot: bool = False) -> di
             # Se o ELA é suspeito, confiamos mais no ML (mesmo com ruído físico)
             if is_suspicious_ela and is_high_conf_ml:
                 ml_weight = 0.50 if has_camera_exif else 0.80
+            elif ela_score < 0.45 and prnu_noise_var > 6.0:
+                # Porto Seguro Real: Compressão orgânica e física coerente.
+                # Reduzimos o peso do ML para evitar falsos positivos de ViT.
+                ml_weight = 0.10 if has_camera_exif else 0.15
             elif ela_score < 0.50 and prnu_noise_var > 4.5:
-                ml_weight = 0.20  # Compressão orgânica e física coerente: Ignoramos "surtos" do ViT (Falsos Positivos)
+                # Regra legada para compressão moderada
+                ml_weight = 0.20
             elif raw_ml_score < 0.15 and ela_score >= 0.60:
                 # SPRINT 11 FIX: ML errou feio (diz Real) mas ELA diz "zona vermelha moderada".
                 # IA sofisticada enganou o ViT. Reduzimos peso do ML para que o ELA lidere.
@@ -641,7 +646,7 @@ def analyze_image(image_data: bytes | str, allow_screenshot: bool = False) -> di
             "cfa_grad": round(cfa_gradient, 2),
             "ela_score": round(ela_score, 2),
             "cmfd_features": cmfd_features,
-            "anatomy_score": round(max(worst_iris_error, iris_symmetry_diff), 2),
+            "anatomy_score": round(max(worst_iris_error, iris_symmetry_diff) / 100.0, 4),
             "global_symmetry_diff_pct": round(
                 anatomy_report.raw_metrics.get("global_symmetry_diff_pct", 0.0), 2
             ),
