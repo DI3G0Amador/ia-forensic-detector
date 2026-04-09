@@ -108,3 +108,25 @@ class AnalysisResponse(BaseModel):
     analysis_id: Optional[str] = Field(
         None, description="ID interno da análise para geração do laudo PDF"
     )
+
+    # Fase 3: Matriz 2D (Origem vs Integridade)
+    source_score: Optional[float] = Field(
+        None, description="Score de origem (0.0=Câmera, 1.0=IA)"
+    )
+    classificacao_origem: Optional[str] = Field(
+        None,
+        description="Classificação de origem: Câmera Real, Gerada por IA, ou Origem Incerta",
+    )
+    tampering_score: Optional[float] = Field(
+        None, description="Score de integridade (0.0=Intacta, 1.0=Manipulada)"
+    )
+    classificacao_integridade: Optional[str] = Field(
+        None,
+        description="Classificação de integridade: Intacta, Manipulada Digitalmente, ou Possível Edição Leve",
+    )
+    dominant_signals: Optional[list] = Field(
+        None, description="Lista dos 2 sinais mais fortes detectados"
+    )
+    suppressed_signals: Optional[list] = Field(
+        None, description="Lista de sinais suprimidos (falsos positivos evitados)"
+    )

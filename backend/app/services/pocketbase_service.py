@@ -210,7 +210,13 @@ async def save_analysis_log(
             save_data = {}
 
         # Remove campos de imagem base64 que pesam muito
-        fields_to_clear = ["ela_heatmap_full", "ela_heatmap", "original_image_base64"]
+        fields_to_clear = [
+            "ela_heatmap_full",
+            "ela_heatmap",
+            "fft_heatmap",
+            "prnu_heatmap",
+            "original_image_base64",
+        ]
         for field in fields_to_clear:
             if field in save_data:
                 save_data[field] = ""

@@ -26,6 +26,11 @@ export interface AnalysisResponse {
   ela_heatmap_full: string | null // Data URI base64 pronto para tag <img>
   thumbnail: string | null // Miniatura leve (~3KB) para exibição no histórico
 
+  // Fase 2: FFT com Hough + PRNU com Variância (Heatmaps visuais) (NOVO)
+  fft_heatmap?: string | null
+  fft_lines_count?: number
+  prnu_heatmap?: string | null
+
   // CrewAI / Sistema Multi-Agentes
   supervisor_explanation?: string | null
   supervisor_confidence?: number | null
@@ -39,6 +44,14 @@ export interface AnalysisResponse {
     raw_metrics: Record<string, unknown>
   }> | null
   analysis_id?: string | null
+
+  // Fase 3: Matriz 2D (Origem vs Integridade) (NOVO)
+  source_score?: number | null
+  classificacao_origem?: string | null
+  tampering_score?: number | null
+  classificacao_integridade?: string | null
+  dominant_signals?: string[] | null
+  suppressed_signals?: string[] | null
 
   // Freemium
   upsell_message: string

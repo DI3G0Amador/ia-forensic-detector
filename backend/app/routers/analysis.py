@@ -251,6 +251,13 @@ async def analyze_endpoint(
             fft_heatmap=result.get("fft_heatmap", ""),
             fft_lines_count=result.get("fft_lines_count", 0),
             prnu_heatmap=result.get("prnu_heatmap", ""),
+            # Fase 3: Matriz 2D
+            source_score=result.get("source_score"),
+            classificacao_origem=result.get("classificacao_origem"),
+            tampering_score=result.get("tampering_score"),
+            classificacao_integridade=result.get("classificacao_integridade"),
+            dominant_signals=result.get("dominant_signals"),
+            suppressed_signals=result.get("suppressed_signals"),
             upsell_message="Quer o relatório completo com PDF, heatmap em alta qualidade e análise técnica detalhada por apenas R$ 49,90? Clique aqui.",
             credits_remaining=credits_left,
             reports_remaining=reports_left,

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { motion, type Variants } from 'framer-motion'
 import type { AnalysisResponse } from '@/types/analysis'
-import { ShieldAlert, ShieldCheck, HelpCircle, Zap, Activity, BarChart3, Maximize, Info, Scissors, FileDown, Lock } from 'lucide-react'
+import { ShieldAlert, ShieldCheck, HelpCircle, Zap, Activity, BarChart3, Maximize, Info, Scissors, FileDown, Lock, Fingerprint, ScanEye, Layers, Target } from 'lucide-react'
 import { DownloadModal } from './download-modal'
 
 interface ResultCardProps {
@@ -197,6 +197,15 @@ export function ResultCard({ result, previewUrl }: ResultCardProps) {
     })
   }
 
+  if (result.fft_lines_count !== undefined) {
+    metrics.push({
+      label: 'FFT Lines',
+      value: result.fft_lines_count.toString(),
+      icon: ScanEye,
+      tooltip: 'Transformada de Hough no Espectro de Fourier — Detecta padrões geométricos e grades invisíveis. Linhas retas no espectro são prova física de geração por IA ou amostragem digital.',
+    })
+  }
+
   // Dimensões sempre no final
   metrics.push({
     label: 'Dimensões',
@@ -280,40 +289,133 @@ export function ResultCard({ result, previewUrl }: ResultCardProps) {
         </div>
       </motion.div>
 
-      {/* Imagens lado a lado: Original vs ELA Heatmap */}
-      {result.ela_heatmap_full && (
+      {/* NOVO: Painel de Matriz 2D (Fase 3) */}
+      {(result.source_score !== undefined || result.tampering_score !== undefined) && (
+        <motion.div variants={itemVariants} className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="card p-5 border-l-4" style={{ borderColor: (result.source_score || 0) > 0.65 ? 'var(--color-danger)' : (result.source_score || 0) < 0.35 ? 'var(--color-success)' : 'var(--color-warning)' }}>
+            <div className="flex items-center gap-3 mb-2">
+              <Target className="w-5 h-5" style={{ color: 'var(--color-accent)' }} />
+              <h4 className="text-xs font-bold uppercase tracking-wider">Eixo de Origem</h4>
+            </div>
+            <p className="text-lg font-bold mb-1">{result.classificacao_origem || 'Indefinida'}</p>
+            <div className="flex items-center justify-between text-[0.65rem] text-[var(--color-text-muted)]">
+                <span>Score: {result.source_score?.toFixed(2)}</span>
+                <span>{((result.source_score || 0) * 100).toFixed(0)}% IA vs Câmera</span>
+            </div>
+          </div>
+
+          <div className="card p-5 border-l-4" style={{ borderColor: (result.tampering_score || 0) > 0.60 ? 'var(--color-danger)' : (result.tampering_score || 0) < 0.30 ? 'var(--color-success)' : 'var(--color-warning)' }}>
+            <div className="flex items-center gap-3 mb-2">
+              <Layers className="w-5 h-5" style={{ color: 'var(--color-accent)' }} />
+              <h4 className="text-xs font-bold uppercase tracking-wider">Eixo de Integridade</h4>
+            </div>
+            <p className="text-lg font-bold mb-1">{result.classificacao_integridade || 'Indefinida'}</p>
+            <div className="flex items-center justify-between text-[0.65rem] text-[var(--color-text-muted)]">
+                <span>Score: {result.tampering_score?.toFixed(2)}</span>
+                <span>{((result.tampering_score || 0) * 100).toFixed(0)}% Modificação</span>
+            </div>
+          </div>
+        </motion.div>
+      )}
+
+      {/* NOVO: Sinais Dominantes e Suprimidos (Fase 3) */}
+      {(result.dominant_signals?.length || 0) > 0 && (
+        <motion.div variants={itemVariants} className="card p-5 bg-[var(--color-bg-secondary)] border-dashed">
+            <div className="flex flex-col md:flex-row gap-6">
+                <div className="flex-1">
+                    <h4 className="text-[0.65rem] font-bold uppercase tracking-widest text-[var(--color-text-muted)] mb-3 flex items-center gap-2">
+                        <Fingerprint className="w-3.5 h-3.5" /> Sinais Dominantes
+                    </h4>
+                    <div className="flex flex-wrap gap-2">
+                        {result.dominant_signals?.map(sig => (
+                            <span key={sig} className="px-2 py-1 rounded bg-[var(--color-accent-glow)] text-[var(--color-accent)] text-[0.65rem] font-mono border border-[var(--color-accent-strong)]">
+                                {sig.replace(/_/g, ' ')}
+                            </span>
+                        ))}
+                    </div>
+                </div>
+                
+                {(result.suppressed_signals?.length || 0) > 0 && (
+                    <div className="flex-1">
+                        <h4 className="text-[0.65rem] font-bold uppercase tracking-widest text-[var(--color-text-muted)] mb-3 flex items-center gap-2">
+                            <ShieldCheck className="w-3.5 h-3.5" /> Sinais Suprimidos (PFV)
+                        </h4>
+                        <div className="flex flex-wrap gap-2 opacity-60">
+                            {result.suppressed_signals?.map(sig => (
+                                <span key={sig} className="px-2 py-1 rounded bg-[var(--color-bg-primary)] text-[var(--color-text-muted)] text-[0.65rem] font-mono border border-[var(--color-border-subtle)]">
+                                    {sig}
+                                </span>
+                            ))}
+                        </div>
+                    </div>
+                )}
+            </div>
+        </motion.div>
+      )}
+
+      {/* REFORMULADO: Galeria de Evidências Tripla (Fase 2 & 3) */}
+      {(result.ela_heatmap_full || result.fft_heatmap || result.prnu_heatmap) && (
         <motion.div variants={itemVariants} className="card p-6">
-          <h3 className="text-sm font-semibold mb-4 flex items-center gap-2" style={{ color: 'var(--color-text-secondary)' }}>
-            Comparação Visual
-            <Tooltip text="A imagem original é comparada com o Heatmap ELA. Áreas com cores quentes (vermelho/amarelo) no heatmap indicam regiões com compressão inconsistente — possível edição ou geração por IA." />
-          </h3>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-              <p className="text-xs mb-2 font-medium uppercase tracking-wider" style={{ color: 'var(--color-text-muted)' }}>
-                Original
-              </p>
-              <div className="rounded-lg overflow-hidden" style={{ border: '1px solid var(--color-border-subtle)' }}>
-                <img
-                  src={previewUrl || result.thumbnail || ''}
-                  alt="Imagem original enviada para análise"
-                  className="w-full object-contain max-h-[300px]"
-                  style={{ background: 'var(--color-bg-secondary)' }}
-                />
-              </div>
+          <div className="flex items-center justify-between mb-6">
+            <h3 className="text-sm font-semibold flex items-center gap-2" style={{ color: 'var(--color-text-secondary)' }}>
+              Galeria de Evidências Físicas
+              <Tooltip text="Compare a imagem original com as diferentes camadas de análise forense matemática." />
+            </h3>
+            <div className="flex gap-2">
+                <span className="text-[0.6rem] px-2 py-1 rounded bg-blue-500/10 text-blue-400 border border-blue-500/20">Fase 3 Ready</span>
             </div>
-            <div>
-              <p className="text-xs mb-2 font-medium uppercase tracking-wider" style={{ color: 'var(--color-text-muted)' }}>
-                Heatmap ELA
-              </p>
-              <div className="rounded-lg overflow-hidden" style={{ border: '1px solid var(--color-border-subtle)' }}>
-                <img
-                  src={result.ela_heatmap_full}
-                  alt="Mapa de calor ELA mostrando inconsistências de compressão"
-                  className="w-full object-contain max-h-[300px]"
-                  style={{ background: 'var(--color-bg-secondary)' }}
-                />
-              </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+            {/* Imagem Original */}
+            <div className="space-y-2">
+                <p className="text-[0.65rem] font-bold uppercase tracking-widest text-center" style={{ color: 'var(--color-text-muted)' }}>Mundo Real</p>
+                <div className="aspect-square rounded-lg overflow-hidden border border-[var(--color-border-subtle)] bg-[var(--color-bg-secondary)] group relative cursor-zoom-in">
+                    <img src={previewUrl || result.thumbnail || ''} className="w-full h-full object-cover transition-transform group-hover:scale-110" />
+                    <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                        <span className="text-[0.6rem] font-bold text-white uppercase tracking-tighter">Original</span>
+                    </div>
+                </div>
             </div>
+
+            {/* Heatmap ELA */}
+            {result.ela_heatmap_full && (
+                <div className="space-y-2">
+                    <p className="text-[0.65rem] font-bold uppercase tracking-widest text-center" style={{ color: 'var(--color-warning)' }}>Compressão (ELA)</p>
+                    <div className="aspect-square rounded-lg overflow-hidden border border-[var(--color-border-subtle)] bg-black group relative cursor-zoom-in">
+                        <img src={result.ela_heatmap_full} className="w-full h-full object-cover" />
+                        <div className="absolute top-1 right-1">
+                            <Tooltip text="Analisa anomalias nos níveis de erro JPEG." />
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* Heatmap FFT */}
+            {result.fft_heatmap && (
+                <div className="space-y-2">
+                    <p className="text-[0.65rem] font-bold uppercase tracking-widest text-center" style={{ color: 'var(--color-danger)' }}>Espectro (FFT)</p>
+                    <div className="aspect-square rounded-lg overflow-hidden border border-[var(--color-border-subtle)] bg-black group relative cursor-zoom-in">
+                        <img src={result.fft_heatmap} className="w-full h-full object-cover" />
+                        <div className="absolute top-1 right-1">
+                            <Tooltip text="Transformada de Fourier com Hough. Linhas vermelhas = geomatria artificial detectada." />
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* Heatmap PRNU */}
+            {result.prnu_heatmap && (
+                <div className="space-y-2">
+                    <p className="text-[0.65rem] font-bold uppercase tracking-widest text-center" style={{ color: 'var(--color-accent)' }}>Ruído (PRNU)</p>
+                    <div className="aspect-square rounded-lg overflow-hidden border border-[var(--color-border-subtle)] bg-black group relative cursor-zoom-in">
+                        <img src={result.prnu_heatmap} className="w-full h-full object-cover" />
+                        <div className="absolute top-1 right-1">
+                            <Tooltip text="Mapa térmico do ruído do sensor (Fase 2). IAs possuem ruído liso e artificial." />
+                        </div>
+                    </div>
+                </div>
+            )}
           </div>
         </motion.div>
       )}

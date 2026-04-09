@@ -81,10 +81,10 @@ def run_signal_chamber(forensic_data: dict) -> str:
         report += f"- Ruído do sensor: Natural (Variância: {prnu_var:.2f})\n"
         report += "- Característica de silício de câmera real detectada.\n"
     elif prnu_var < 2.0:
+        report += f"- Ruído do sensor: Baixo (Variância: {prnu_var:.2f}) - Ruído liso (Synthetic Noise)\n"
         report += (
-            f"- Ruído do sensor: Baixo (Variância: {prnu_var:.2f}) - Ruído liso (Synthetic Noise)\n"
+            "- Ausência de imperfeições térmicas; típico de imagens geradas por IA.\n"
         )
-        report += "- Ausência de imperfeições térmicas; típico de imagens geradas por IA.\n"
     else:
         report += f"- Ruído do sensor: Zona intermediária ({prnu_var:.2f})\n"
     report += "\n"
@@ -104,10 +104,14 @@ def run_signal_chamber(forensic_data: dict) -> str:
         report += f"- **ANOMALIA GEOMÉTRICA**: Detectadas {fft_lines} linhas de interferência espectral.\n"
         report += "- Isso prova a existência de padrões de repetição de pixels (grid artifacts) típicos de geradores IA.\n"
     elif fft_lines > 0:
-        report += f"- Foram detectadas {fft_lines} linhas fracas no espectro de frequência.\n"
+        report += (
+            f"- Foram detectadas {fft_lines} linhas fracas no espectro de frequência.\n"
+        )
     else:
-        report += f"- Espectro de frequência limpo. Sem padrões de repetição sintética.\n"
-    
+        report += (
+            f"- Espectro de frequência limpo. Sem padrões de repetição sintética.\n"
+        )
+
     report += f"- Interpretação: {fft_result.explanation}\n\n"
 
     return report
@@ -223,9 +227,45 @@ def format_chambers_for_llm(forensic_data: dict) -> str:
     """
     chambers = run_all_chambers(forensic_data)
 
-    combined = "=" * 60 + "\nRELATÓRIO DAS CÂMARAS FORENSES\n=" * 60 + "\n\n"
+    combined = "=" * 60 + "\nRELATÓRIO DAS CÂMARAS FORENSES\n" + "=" * 60 + "\n\n"
 
     for name, report in chambers.items():
         combined += report + "\n"
+
+    # Adiciona informações da Matriz 2D (Fase 3)
+    source_score = forensic_data.get("source_score")
+    classificacao_origem = forensic_data.get("classificacao_origem")
+    tampering_score = forensic_data.get("tampering_score")
+    classificacao_integridade = forensic_data.get("classificacao_integridade")
+    dominant_signals = forensic_data.get("dominant_signals", [])
+    suppressed_signals = forensic_data.get("suppressed_signals", [])
+
+    combined += (
+        "\n" + "=" * 60 + "\nMATRIZ 2D: ORIGEM vs INTEGRIDADE\n" + "=" * 60 + "\n\n"
+    )
+
+    if source_score is not None:
+        combined += f"### EIXO 1: ORIGEM (De onde veio a imagem?)\n"
+        combined += f"- Score de Origem: {source_score:.2f} (0.0=Câmera, 1.0=IA)\n"
+        combined += f"- Classificação: **{classificacao_origem or 'Indefinida'}**\n\n"
+
+    if tampering_score is not None:
+        combined += f"### EIXO 2: INTEGRIDADE (A imagem foi editada?)\n"
+        combined += f"- Score de Integridade: {tampering_score:.2f} (0.0=Intacta, 1.0=Manipulada)\n"
+        combined += (
+            f"- Classificação: **{classificacao_integridade or 'Indefinida'}**\n\n"
+        )
+
+    if dominant_signals:
+        combined += "### SINAIS DOMINANTES (O que mais gritou)\n"
+        for signal in dominant_signals:
+            combined += f"- {signal}\n"
+        combined += "\n"
+
+    if suppressed_signals:
+        combined += "### SINAIS SUPRIMIDOS (Falsos positivos evitados)\n"
+        for signal in suppressed_signals:
+            combined += f"- {signal}\n"
+        combined += "\n"
 
     return combined

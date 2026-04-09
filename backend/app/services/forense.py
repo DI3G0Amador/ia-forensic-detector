@@ -77,8 +77,6 @@ def extract_metadata_flags(img: Image.Image) -> tuple[bool, bool]:
     return has_camera_exif, has_ai_signature
 
 
-
-
 def analyze_cfa_artifacts(img_array_or_gray: np.ndarray) -> float:
     """Verifica a consistência da matriz do Filtro de Cor Bayer interpolado."""
     if img_array_or_gray.ndim == 3:
@@ -463,6 +461,102 @@ def analyze_image(image_data: bytes | str, allow_screenshot: bool = False) -> di
         fake_score = min(1.0, max(0.0, fake_score))
 
         # ==========================================
+        # FASE 3.1: REGRAS DE SUPRESSÃO (Anti Falsos Positivos)
+        # ==========================================
+        suppressed_signals = []
+        image_resolution = width * height
+
+        # 1. Regra da Baixa Resolução / Compressão de Rede Social
+        if image_resolution < 800 * 800:
+            ela_score = min(ela_score, 0.45)
+            suppressed_signals.append(
+                "ELA (Suprimido devido a baixa resolução da imagem)"
+            )
+
+        # 2. Regra do Filtro de Beleza / Pele Suavizada
+        if has_beauty_filter:
+            prnu_noise_var = max(prnu_noise_var, 4.0)
+            suppressed_signals.append(
+                "PRNU (Suprimido pois o filtro de beleza destruiu o ruído natural)"
+            )
+
+        # 3. Regra do Screenshot (Print de Tela)
+        if is_screenshot:
+            prnu_noise_var = 5.0
+            cfa_gradient = 5.0
+            fft_score = 0.0
+            suppressed_signals.append(
+                "Física de Lente (PRNU/CFA/FFT suprimidos pois é uma captura de tela)"
+            )
+
+        # ==========================================
+        # FASE 3.2: MATRIZ 2D (Origem vs Integridade)
+        # ==========================================
+
+        # EIXO 1: PLACAR DE ORIGEM (De onde veio? 0.0 = Câmera, 1.0 = IA)
+        origem_prnu_score = max(0.0, min(1.0, (6.0 - prnu_noise_var) / 6.0))
+        origem_cfa_score = max(0.0, min(1.0, (5.0 - cfa_gradient) / 5.0))
+
+        source_score = (
+            (effective_ml * 0.40)
+            + (origem_prnu_score * 0.30)
+            + (origem_cfa_score * 0.20)
+            + (fft_score * 0.10)
+        )
+
+        # Penalidades e Bônus na Origem
+        if has_immunity_seal:
+            source_score = 0.01
+
+        if source_score > 0.65:
+            classificacao_origem = "Gerada por IA"
+        elif source_score < 0.35:
+            classificacao_origem = "Câmera Real"
+        else:
+            classificacao_origem = "Origem Incerta"
+
+        # EIXO 2: PLACAR DE INTEGRIDADE (Foi adulterada? 0.0 = Intacta, 1.0 = Manipulada)
+        integridade_cmfd_score = min(1.0, cmfd_features / 15.0)
+
+        tampering_score = (integridade_cmfd_score * 0.60) + (ela_score * 0.40)
+
+        if tampering_score > 0.60 or cmfd_features > 15:
+            classificacao_integridade = "Manipulada Digitalmente"
+        elif tampering_score < 0.30:
+            classificacao_integridade = "Intacta"
+        else:
+            classificacao_integridade = "Possível Edição Leve"
+
+        # ==========================================
+        # FASE 3.3: SINAIS DOMINANTES (O que mais gritou?)
+        # ==========================================
+        signals_dict = {
+            "ViT_ML_Confianca": effective_ml,
+            "Falta_de_Ruido_Sensor": origem_prnu_score,
+            "Padrao_Bayer_Artificial": origem_cfa_score,
+            "Geometria_FFT": fft_score,
+            "Clonagem_Pixels_CMFD": integridade_cmfd_score,
+            "Anomalia_Compressao_ELA": ela_score,
+            "Anomalia_Biometrica": min(1.0, worst_iris_error / 25.0),
+        }
+
+        anomalias = {k: v for k, v in signals_dict.items() if v > 0.55}
+
+        top_anomalias = sorted(
+            anomalias.items(), key=lambda item: item[1], reverse=True
+        )[:2]
+        dominant_signals = [item[0] for item in top_anomalias]
+
+        if not dominant_signals:
+            if source_score < 0.35 and tampering_score < 0.30:
+                dominant_signals = [
+                    "Consistencia_Fisica_Natural",
+                    "Padrao_Compressao_Organico",
+                ]
+            else:
+                dominant_signals = ["Nenhum_Sinal_Extremo"]
+
+        # ==========================================
         # FASE 5: ÁRVORE HIERÁRQUICA DE VEREDITO (SPRINT 9)
         # ==========================================
 
@@ -545,6 +639,13 @@ def analyze_image(image_data: bytes | str, allow_screenshot: bool = False) -> di
             "fft_heatmap": fft_heatmap if fft_heatmap else "",
             "fft_lines_count": fft_lines_count,
             "prnu_heatmap": prnu_heatmap if prnu_heatmap else "",
+            # Fase 3: Matriz 2D e Sinais Dominantes
+            "source_score": round(source_score, 4),
+            "classificacao_origem": classificacao_origem,
+            "tampering_score": round(tampering_score, 4),
+            "classificacao_integridade": classificacao_integridade,
+            "dominant_signals": dominant_signals,
+            "suppressed_signals": suppressed_signals,
         }
     except Exception as e:
         raise ValueError("Erro no processamento forense da imagem.") from e
