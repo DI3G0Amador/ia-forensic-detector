@@ -5,13 +5,12 @@ import { ResultCard } from '@/components/result-card'
 import { Shield, RotateCcw, Loader2 } from 'lucide-react'
 
 const loadingMessages = [
-  { title: "Inicializando Motor Forense...", desc: "Calculando limites de brilho, variação e entropia da evidência" },
-  { title: "Manager Certeiro mapeando...", desc: "Buscando assinaturas C2PA e extraindo perfis de atalho" },
-  { title: "Metadata Specialist verificando...", desc: "Varrendo dados EXIF por metadados de câmeras físicas" },
-  { title: "ELA Specialist (Error Level Analysis)...", desc: "Criando mapa de calor térmico e caçando anomalias de compressão JPEG" },
-  { title: "Noise & PRNU Specialist operando...", desc: "Aplicando Transformada Wavelet para isolar ruído do silício do sensor" },
-  { title: "ViT Machine Learning rodando...", desc: "Calculando vetores de atenção na Rede Neural Transformer" },
-  { title: "Supervisor Finalizando...", desc: "Sintetizando os relatórios multi-agentes e emitindo laudo conclusivo" }
+  { title: "Motor Matemático Iniciado...", desc: "Extraindo matriz de pixels e metadados estruturais" },
+  { title: "Análise Espectral (FFT & PRNU)...", desc: "Buscando geometria artificial e calculando variância de ruído do sensor" },
+  { title: "Varredura de Integridade...", desc: "Aplicando filtros Laplacianos, ELA e rastreando estresse de rotação" },
+  { title: "Calculando Matriz 2D...", desc: "Definindo placares de Origem e Integridade via regras de supressão" },
+  { title: "Câmaras Temáticas...", desc: "Filtrando Sinais Dominantes e montando pacotes de contexto" },
+  { title: "Supervisor LLM Finalizando...", desc: "Sintetizando provas físicas para redação do laudo pericial" }
 ]
 
 export function AnalyzePage() {
@@ -28,14 +27,13 @@ export function AnalyzePage() {
       return
     }
 
-    // Cronograma simulado de carregamento dos agentes (15 segundos total)
+    // Cronograma ACELERADO (O backend novo é muito mais rápido, total ~4s)
     const timers = [
-      setTimeout(() => setLoadingStep(1), 1500),
-      setTimeout(() => setLoadingStep(2), 3500),
-      setTimeout(() => setLoadingStep(3), 6000),
-      setTimeout(() => setLoadingStep(4), 8500),
-      setTimeout(() => setLoadingStep(5), 11000),
-      setTimeout(() => setLoadingStep(6), 13500)
+      setTimeout(() => setLoadingStep(1), 500),
+      setTimeout(() => setLoadingStep(2), 1200),
+      setTimeout(() => setLoadingStep(3), 1800),
+      setTimeout(() => setLoadingStep(4), 2500),
+      setTimeout(() => setLoadingStep(5), 3200)
     ]
 
     return () => timers.forEach(clearTimeout)
