@@ -247,28 +247,38 @@ async def save_analysis_log(
 
 
 async def get_user_analyses(client: AsyncClient, user_id: str, page: int = 1, per_page: int = 10) -> dict:
-    """Busca o histórico de análises do usuário via admin token com paginação."""
+    """Busca o histórico de análises do usuário via admin token com paginação simulada (devido ao bug do PB v0.23)."""
     try:
         admin_token = await _get_admin_token(client)
-        # Filtra por user e ordena por data no DB
+        
+        # GET simples sem filter (contorna bug de parâmetros de query no PocketBase v0.23)
         response = await client.get(
             f"{POCKETBASE_URL}/api/collections/analyses/records",
-            params={
-                "filter": f"user = '{user_id}'",
-                "sort": "-created",
-                "page": page,
-                "perPage": per_page
-            },
+            params={"perPage": 500},  # Busca os mais recentes de forma flexível sem quebrar com o filter
             headers={"Authorization": admin_token},
         )
         response.raise_for_status()
-        data = response.json()
+        
+        all_items = response.json().get("items", [])
+        
+        # Filtra por user e ordena por data no Python (Fallback)
+        user_items = [i for i in all_items if i.get("user") == user_id]
+        user_items.sort(key=lambda x: x.get("created", ""), reverse=True)
+        
+        # Paginação in-memory para manter integridade com o novo array paginado do FrontEnd
+        total_items = len(user_items)
+        total_pages = (total_items + per_page - 1) // per_page if per_page > 0 else 1
+        
+        start_idx = (page - 1) * per_page
+        end_idx = start_idx + per_page
+        paginated_items = user_items[start_idx:end_idx]
+        
         return {
-            "items": data.get("items", []),
-            "totalItems": data.get("totalItems", 0),
-            "page": data.get("page", 1),
-            "perPage": data.get("perPage", 10),
-            "totalPages": data.get("totalPages", 1)
+            "items": paginated_items,
+            "totalItems": total_items,
+            "page": page,
+            "perPage": per_page,
+            "totalPages": total_pages
         }
     except Exception as e:
         logger.error(f"[HISTORY] Erro: {e}")
