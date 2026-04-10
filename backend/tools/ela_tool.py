@@ -24,11 +24,24 @@ def run_ela_analysis(img: Image.Image = None, precomputed: dict = None) -> Agent
     """
 
     # ===== 1. Obtenção dos Dados (Bypass ou Cálculo) =====
-    if precomputed and "ela_score" in precomputed:
-        ela_score = precomputed["ela_score"]
+    if precomputed and "ela_tampering" in precomputed:
+        ela_tampering = precomputed["ela_tampering"]
+        ela_origin = precomputed.get("origin_score", 0.0) # Nome no dict do forense.py
+        ela_score = ela_tampering # Fallback
+        
         pct_high = precomputed.get("pct_high_diff", 0.0)
         max_diff = precomputed.get("max_diff", 0.0)
-        ela_base64 = precomputed.get("ela_heatmap_full")  # Nome da chave no forense.py
+        ela_base64 = precomputed.get("ela_heatmap") # Nome correto v12
+        is_screenshot = precomputed.get("is_screenshot", False)
+        from_precomputed = True
+    elif precomputed and "ela_score" in precomputed:
+        # Retrocompatibilidade
+        ela_score = precomputed["ela_score"]
+        ela_tampering = ela_score
+        ela_origin = ela_score
+        pct_high = precomputed.get("pct_high_diff", 0.0)
+        max_diff = precomputed.get("max_diff", 0.0)
+        ela_base64 = precomputed.get("ela_heatmap")
         is_screenshot = precomputed.get("is_screenshot", False)
         from_precomputed = True
     else:
@@ -67,19 +80,26 @@ def run_ela_analysis(img: Image.Image = None, precomputed: dict = None) -> Agent
         except Exception as e:
             return AgentReport(agent_name="ELA Specialist", score=0.5, confidence=0, explanation=f"Erro no ELA: {e}")
 
-    # ===== 2. Interpretação Unificada =====
-    if ela_score > 0.80:
-        score = min(1.0, ela_score / 1.5) if not is_screenshot else min(1.0, ela_score)
+    # ===== 2. Interpretação Unificada (SPRINT 12 - DUAL) =====
+    if ela_tampering > 0.80 or ela_origin > 0.80:
+        score = max(ela_tampering, ela_origin)
         confidence = 85
-        explanation = f"Anomalias significativas de compressão (score={ela_score:.2f}). {pct_high:.1f}% dos pixels alterados. Isso indica fortemente manipulação ou geração por IA."
-    elif ela_score > 0.50:
-        score = ela_score / 2.0 if not is_screenshot else min(1.0, ela_score)
-        confidence = 60
-        explanation = f"Variações moderadas de compressão (score={ela_score:.2f}). Pode ser recompressão de rede social ou edição parcial."
+        
+        details = []
+        if ela_origin > 0.70:
+            details.append("assinatura de compressão global coerente com algoritmos generativos (IA)")
+        if ela_tampering > 0.70:
+            details.append("picos de inconsistência local detectados (Edição Manual/Photoshop)")
+        
+        explanation = f"Anomalias de compressão detectadas: {'; '.join(details)}. (score_ia={ela_origin:.2f}, score_edit={ela_tampering:.2f})."
+    elif ela_tampering > 0.40 or ela_origin > 0.40:
+        score = max(ela_tampering, ela_origin)
+        confidence = 65
+        explanation = f"Variações moderadas de compressão. Pode indicar recompressão profunda ou edição leve localizada (score_edit={ela_tampering:.2f})."
     else:
-        score = ela_score / 3.0 if not is_screenshot else min(1.0, ela_score)
+        score = max(ela_tampering, ela_origin)
         confidence = 80
-        explanation = f"Compressão uniforme e orgânica (score={ela_score:.2f}). Típico de fotos reais não editadas."
+        explanation = f"Compressão uniforme e orgânica (score={score:.2f}). Típico de fotos reais sem manipulação digital significativa."
 
     return AgentReport(
         agent_name="ELA Specialist",

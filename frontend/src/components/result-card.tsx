@@ -11,7 +11,7 @@ interface ResultCardProps {
 
 function getScoreColor(score: number) {
   if (score < 0.33) return 'var(--color-success)'
-  if (score < 0.66) return 'var(--color-warning)'
+  if (score < 0.60) return 'var(--color-warning)'
   return 'var(--color-danger)'
 }
 
@@ -85,25 +85,25 @@ export function ResultCard({ result, previewUrl }: ResultCardProps) {
       label: 'Nível ELA',
       value: result.ela_score.toFixed(2),
       icon: Zap,
-      tooltip: 'Analisa a "limpeza" da compressão. Busca por remendos digitais ou áreas que foram salvas com qualidades diferentes, sinal clássico de edição.',
+      tooltip: 'Identifica "colagens" comparando a qualidade de compressão entre diferentes partes da imagem.',
     },
     {
       label: 'Ruído Físico',
       value: result.prnu_var.toFixed(4),
       icon: Activity,
-      tooltip: 'A "impressão digital" da câmera. Sensores reais deixam um ruído único na foto. Imagens de IA são "limpas" demais e não possuem essa assinatura física.',
+      tooltip: 'O "DNA da Câmera". Fotos reais têm um ruído de sensor característico; imagens de IA são "lisas" demais.',
     },
     {
       label: 'Padrão CFA',
       value: result.cfa_grad.toFixed(4),
       icon: BarChart3,
-      tooltip: 'Analisa como o sensor captura cores. Câmeras reais usam uma grade fixa (Bayer). Desvios aqui indicam que a imagem foi gerada algoritmicamente.',
+      tooltip: 'Verifica se as cores seguem o padrão físico das lentes. Desvios aqui provam geração por computador.',
     },
     {
       label: 'Cérebro ML',
       value: result.ml_score.toFixed(2),
       icon: ShieldCheck,
-      tooltip: 'Nossa Inteligência Artificial treinada para caçar outras IAs. Ela identifica padrões rítmicos e texturas invisíveis ao olho humano.',
+      tooltip: 'Nosso cérebro neural que aprendeu a reconhecer as texturas artificiais que as IAs deixam pra trás.',
     },
   ]
 
@@ -112,7 +112,7 @@ export function ResultCard({ result, previewUrl }: ResultCardProps) {
       label: 'Grades FFT',
       value: result.fft_lines_count.toString(),
       icon: ScanEye,
-      tooltip: 'Busca por padrões matemáticos perfeitos. IAs costumam deixar "grades" ou repetições geométricas que não existem na fotografia orgânica.',
+      tooltip: 'Raio-X matemático que caça grades invisíveis deixadas por softwares de IA.',
     })
   }
 
@@ -143,7 +143,7 @@ export function ResultCard({ result, previewUrl }: ResultCardProps) {
 
   const tabs = [
     { id: 'original', label: 'Original', src: previewUrl || result.thumbnail || '', color: 'var(--color-text-primary)' },
-    { id: 'ela', label: 'Espectro ELA', src: result.ela_heatmap_full || '', color: 'var(--color-warning)' },
+    { id: 'ela', label: 'Espectro ELA', src: result.ela_heatmap || '', color: 'var(--color-warning)' },
     { id: 'prnu', label: 'Ruído PRNU', src: result.prnu_heatmap || '', color: 'var(--color-accent)' }
   ].filter(tab => tab.src) as { id: 'original' | 'ela' | 'prnu', label: string, src: string, color: string }[]
 

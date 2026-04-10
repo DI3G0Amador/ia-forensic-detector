@@ -118,17 +118,17 @@ export function AnalyzePage() {
               <span className="text-xl">⚠️</span>
             </div>
             <div>
-              <h2 className="text-lg font-bold" style={{ color: 'var(--color-warning)' }}>Atenção: Print de Tela Detectado</h2>
+              <h2 className="text-lg font-bold" style={{ color: 'var(--color-warning)' }}>Atenção: Qualidade da Evidência Baixa</h2>
               <p className="text-sm" style={{ color: 'var(--color-text-muted)' }}>{analysis.data.screenshot_reason}</p>
             </div>
           </div>
           
           <div className="space-y-4 mb-6">
             <p style={{ color: 'var(--color-text-primary)' }}>
-              Esta imagem parece ser uma captura de tela (screenshot). Prints removem evidências físicas importantes, como o ruído do sensor da câmera e metadados microscópicos.
+              Esta imagem parece ser uma captura de tela (screenshot) ou foi altamente comprimida (ex: WhatsApp). Isso remove evidências físicas cruciais, como o ruído do sensor original e o padrão Bayer.
             </p>
             <p style={{ color: 'var(--color-text-secondary)' }}>
-              Se você prosseguir, faremos uma <b>Análise Otimizada para Prints</b>, focando mais na anatomia e inteligência artificial do que na matriz de pixels. 
+              Se você prosseguir, ativaremos o <b>Caminho Otimizado</b>: nosso motor de fusão dará prioridade máxima à anatomia e padrões neurais, ignorando sinais físicos degradados para evitar falsos negativos.
             </p>
             <div className="p-3 rounded-lg text-sm" style={{ background: 'var(--color-success-glow)', border: '1px solid rgba(0, 180, 255, 0.3)', color: 'var(--color-success)' }}>
               💡 <b>Garantia:</b> Você só consumirá 1 crédito se o veredito final for que a imagem contém Inteligência Artificial. Se for inconclusivo ou real, não custará nada.

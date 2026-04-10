@@ -32,11 +32,15 @@ def run_manipulation_chamber(forensic_data: dict) -> str:
     """
     report = "## CÂMARA DE MANIPULAÇÃO DIGITAL\n\n"
 
-    # ELA Analysis (Compressão)
+    # ELA Analysis (Contexto de Edição)
     ela_result = run_ela_analysis(img=None, precomputed=forensic_data)
-    report += f"### ELA (Error Level Analysis)\n"
-    report += f"- Score: {ela_result.raw_metrics.get('ela_score', 'N/A')}\n"
-    report += f"- Interpretação: {ela_result.explanation}\n\n"
+    ela_tamper = forensic_data.get("ela_tampering", 0.0)
+
+    report += f"### ELA (Error Level Analysis - Inconsistência)\n"
+    report += f"- Score de Edição: {ela_tamper:.2f}\n"
+    if ela_tamper > 0.60:
+        report += "- **ALERTA**: Detectada diferença de qualidade em áreas específicas da imagem. Sugere colagem (Copy-Paste).\n"
+    report += f"- Detalhamento: {ela_result.explanation}\n\n"
 
     # CMFD (Clonagem de pixels)
     cmfd_result = analyze_cloning_cmfd(img=None, precomputed=forensic_data)
@@ -122,19 +126,25 @@ def run_signal_chamber(forensic_data: dict) -> str:
         report += "- Transições de cor perfeitas demais; indício de redes neurais.\n"
     report += "\n"
 
-    report += "### FFT (Transformada de Fourier com Hough)\n"
-    report += "Utilizando Simulação Matemática da Visão Humana para detectar grades geométricas invisíveis.\n"
-    if fft_lines > 8:
-        report += f"- **ANOMALIA GEOMÉTRICA**: Detectadas {fft_lines} linhas de interferência espectral.\n"
-        report += "- Isso prova a existência de padrões de repetição de pixels (grid artifacts) típicos de geradores IA.\n"
+    report += "### FFT (Transformada de Fourier - Grades de IA)\n"
+    report += "Detecta 'grades' invisíveis deixadas por redes neurais generativas.\n"
+    
+    fft_origin = forensic_data.get("fft_origin", 0.0)
+    if fft_lines > 8 or fft_origin > 0.60:
+        report += f"- **ANOMALIA GEOMÉTRICA**: Detectada grade sintética (Origin Score: {fft_origin:.2f}).\n"
+        report += "- Isso prova que a imagem foi 'montada' por um algoritmo, não capturada por uma lente.\n"
     elif fft_lines > 0:
-        report += (
-            f"- Foram detectadas {fft_lines} linhas fracas no espectro de frequência.\n"
-        )
+        report += f"- Detectados sinais leves de estruturação matemática ({fft_lines} linhas).\n"
     else:
-        report += (
-            f"- Espectro de frequência limpo. Sem padrões de repetição sintética.\n"
-        )
+        report += "- Espectro limpo: Ausência de grades matemáticas de IA.\n"
+    
+    # ELA como sinal de Origem (Misto)
+    ela_origin = forensic_data.get("ela_origin", 0.0)
+    report += "\n### ELA (Contexto de Origem IA)\n"
+    if ela_origin > 0.70:
+        report += f"- **ALERTA**: Assinatura de compressão uniforme típica de IA ({ela_origin:.2f}).\n"
+    else:
+        report += f"- Ruído de compressão coerente com sensor físico ({ela_origin:.2f}).\n"
 
     report += f"- Interpretação: {fft_result.explanation}\n\n"
 

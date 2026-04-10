@@ -133,11 +133,12 @@ PRNU: {forensic_data.get("prnu_var", "?")} | CFA: {forensic_data.get("cfa_grad",
     elif absolute_trigger == "anatomy":
         tier_context = "REGRA ABSOLUTA (TIER 1) ACIONADA: A decisão foi cravada porque falhas grotescas na micro-anatomia biométrica (pupilas ovais ou simetria ocular impossível de MediaPipe) testaram positivo. Essa é a maior prova da atualidade de alucinação de IA (Midjourney/DALL-E). Explique como os geradores falham na matemática do corpo humano."
     else:
-        tier_context = """SISTEMA DE PESOS EM CONJUNTO (TIER 2): A imagem não engatilhou regras absolutas matadoras, então o julgamento foi colegiado. 
-PESOS DE IMPORTÂNCIA ESTABELECIDOS NESTE LAUDO:
-1. PESO MÁXIMO (Voto de Minerva): ML ViT Specialist (rede neural avançada) e ELA Specialist (Consistência da Compressão JPEG).
-2. PESO DE SUPORTE (Confirmação): PRNU/FFT (Física de Silício) e Metadados Comuns.
-Explique detalhadamente como a soma dessas evidências relativas fez a balança pender para a Decisão Oficial, citando diretamente os agentes de Peso Máximo."""
+        tier_context = """SISTEMA DE PESOS DA MATRIZ 2D (TIER 2): A imagem é julgada pelo equilíbrio entre ORIGEM (de onde os pixels vieram) e INTEGRIDADE (o que foi feito com eles).
+PESOS DE IMPORTÂNCIA DO CONJUNTO:
+1. SOBERANIA DA ORIGEM: Se o Ruído Físico (PRNU) ou Padrão CFA indicarem câmera real (scores baixos), a imagem É REAL, mesmo que tenha muita edição. 
+2. PESO DO ViT ML: O modelo de visão serve para confirmar a origem, mas deve ser vetado se a física do sensor for forte.
+3. PESO DA INTEGRIDADE (ELA/Rotation/CMFD): Estes definem se houve FRAUDE (Photoshop), mas NÃO definem se a imagem é IA.
+OBRIGAÇÃO: Você deve reportar a imagem como 'Real' se o Placar de Origem for baixo, mesmo que o ELA seja alto."""
 
     disqualified_context = ""
     if disqualified_tests:
@@ -154,19 +155,23 @@ OBRIGAÇÃO: Você DEVE citar explicitamente no laudo que estes testes foram ign
             "system",
             """Você é o Perito Chefe de um laboratório forense digital especializado em detectar imagens geradas por Inteligência Artificial.
 
-Sua tarefa é receber os relatórios técnicos das Câmaras de Análise e produzir um VEREDITO claro, fundamentado e explicável.
+Sua tarefa é receber os relatórios técnicos das Câmaras de Análise e produzir um LAUDO TRIBUTÁRIO/FORENSE claro, fundamentado e explicável.
 
-REGRA CRÍTICA: A Decisão Oficial ("{forced_decision}") já foi matematicamente travada pelo Motor de Inferência Central.
-Sua tarefa NÃO é investigar — é EXPLICAR e SINTETIZAR essa Decisão.
+REGRA DE OURO: Você deve separar 'ORIGEM' (IA vs Câmera) de 'INTEGRIDADE' (Original vs Editada). Uma foto de câmera real muito editada continua sendo uma foto 'Real' (não IA).
 
 INSTRUÇÕES DO JUIZADO FORENSE:
 {tier_context}
 {disqualified_context}
 
-Use os relatórios das câmaras e dos agentes anexos abaixo para construir a sua Decisão amarrando os fatos sem contrariar a decisão oficial.""".format(
+Use os relatórios das câmaras e a Matriz 2D abaixo para construir a sua Decisão amarrando os fatos sem contrariar o veredito oficial travado pelo motor.
+Placar de Origem IA (source_score): {source_score}
+Placar de Integridade (tampering_score): {tampering_score}
+""".format(
                 forced_decision=forced_decision,
                 tier_context=tier_context,
                 disqualified_context=disqualified_context,
+                source_score=forensic_data.get("source_score", 0),
+                tampering_score=forensic_data.get("tampering_score", 0),
             ),
         ),
         (

@@ -25,6 +25,7 @@ htmlcov/
 *.egg-info/
 dist/
 build/
+tests/images/
 *.egg
 *.so
 *.whl
@@ -56,6 +57,8 @@ dataset_treino/
 dataset_treino/**/*
 meu_modelo_forense_v1/
 meu_modelo_forense_v1/**/*
+meu_modelo_forense_convnext_v2/
+meu_modelo_forense_convnext_v2/**/*
 *.pt
 *.pth
 *.safetensors

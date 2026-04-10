@@ -30,7 +30,10 @@ def run_noise_fft_analysis(
     if precomputed and "prnu_var" in precomputed:
         prnu_var = precomputed["prnu_var"]
         cfa_grad = precomputed.get("cfa_grad", 0.0)
-        fft_score = precomputed.get("fft_score", 0.5)
+        
+        # Dual-Context FFT (SPRINT 12)
+        fft_origin = precomputed.get("fft_origin", precomputed.get("fft_score", 0.0))
+        fft_tampering = precomputed.get("fft_tampering", 0.0)
         fft_lines = precomputed.get("fft_lines_count", 0)
 
         # ===== Interpretação composta =====
@@ -51,7 +54,7 @@ def run_noise_fft_analysis(
         else:
             real_signals += 1
 
-        if fft_score > 0.5 or fft_lines > 5:
+        if fft_origin > 0.5 or fft_lines > 5:
             ia_signals += 1
 
         total_signals = ia_signals + real_signals
@@ -85,9 +88,15 @@ def run_noise_fft_analysis(
                 f"o padrão Bayer tem gradientes suaves (CFA={cfa_grad:.1f}), possível IA"
             )
 
-        if fft_lines > 0:
+        if fft_origin > 0.60 or fft_lines > 5:
+            ia_signals += 1
             details.append(
-                f"detectadas {fft_lines} linhas de interferência espectral (Hough Transform)"
+                f"detectadas {fft_lines} linhas de interferência espectral sugerindo grades de IA (fft_origin={fft_origin:.2f})"
+            )
+        
+        if fft_tampering > 0.60:
+            details.append(
+                f"anomalias de energia espectral sugerindo cortes ou redimensionamento brusco (fft_edit={fft_tampering:.2f})"
             )
 
         if score > 0.55:
@@ -107,7 +116,7 @@ def run_noise_fft_analysis(
             raw_metrics={
                 "prnu_var": round(prnu_var, 4),
                 "cfa_grad": round(cfa_grad, 2),
-                "fft_score": round(fft_score, 4),
+                "fft_score": round(fft_origin, 4),
                 "fft_lines_count": fft_lines,
                 "from_precomputed": True,
             },

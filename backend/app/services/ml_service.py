@@ -1,102 +1,109 @@
 import logging
 import os
 import torch
-from transformers import pipeline
+from transformers import AutoImageProcessor, AutoModelForImageClassification
+from peft import PeftModel
 from PIL import Image
 
 logger = logging.getLogger(__name__)
 
-# Instância global do pipeline para carregar o modelo 1 única vez na memória
-ml_pipeline = None
+# Instâncias globais para evitar recarregamento
+ml_model = None
+ml_processor = None
 
 def get_optimal_device() -> str | int:
-    """Detecta o melhor hardware acelerador disponível (CUDA, MPS ou CPU)."""
+    """Detecta o melhor hardware para inferência."""
     if torch.cuda.is_available():
-        return 0  # GPU Nvidia principal
-    elif torch.backends.mps.is_available():
-        return "mps"  # Apple Silicon GPU
-    return -1  # CPU Fallback
+        return 0
+    return -1
 
 def init_ml_model():
     """
-    Inicializa o modelo ViT para detecção de AI.
-    Deve ser chamado no evento `lifespan` do FastAPI.
+    Inicializa o motor ConvNeXt V2 (Fase Final).
+    Lógica de carregamento:
+    1. Base: ConvNeXt V2 Large (22k)
+    2. Adapter: LoRA Fine-tuned durante a madrugada
     """
-    global ml_pipeline
-    with open("ml_init.log", "a") as f:
-        f.write("INICIANDO INIT_ML_MODEL\n")
-    logger.info("Carregando o modelo de Machine Learning (ViT)... ISSO PODE DEMORAR ALGUNS MINUTOS NO 1º BOOT")
+    global ml_model, ml_processor
+    
+    logger.info("Carregando o Motor ConvNeXt V2 High-Fidelity...")
     
     try:
         device = get_optimal_device()
-        custom_model_dir = "./meu_modelo_forense_v1"
+        local_adapter_dir = "./meu_modelo_forense_convnext_v2" 
+        base_model_id = "facebook/convnextv2-large-22k-384"
         
-        if os.path.exists(custom_model_dir):
-            model_path_to_load = custom_model_dir
-            logger.info("OBA! Carregando o Motor ViT treinado localmente (Fase 4)...")
+        # 1. Carregar Processador
+        # Tenta carregar do local, se não existir, vai pro HF
+        proc_source = local_adapter_dir if os.path.exists(local_adapter_dir) else base_model_id
+        ml_processor = AutoImageProcessor.from_pretrained(proc_source)
+        
+        # 2. Carregar o Modelo Base (Sempre necessário para o LoRA)
+        logger.info(f"Carregando backbone base: {base_model_id}")
+        base_model = AutoModelForImageClassification.from_pretrained(
+            base_model_id,
+            num_labels=2,
+            ignore_mismatched_sizes=True,
+            torch_dtype=torch.float16 if device != -1 else torch.float32
+        )
+
+        # 3. Aplicar Adaptadores LoRA se existirem
+        if os.path.exists(local_adapter_dir) and os.path.exists(os.path.join(local_adapter_dir, "adapter_config.json")):
+            logger.info("Injetando Adaptadores LoRA (Cérebro Fine-Tuned)...")
+            ml_model = PeftModel.from_pretrained(base_model, local_adapter_dir)
         else:
-            model_path_to_load = "umm-maybe/AI-image-detector"
-            logger.info(f"Modelo local não encontrado ainda. Usando o original da nuvem: {model_path_to_load}")
+            logger.warning(f"Modelo local não encontrado em {local_adapter_dir}. Usando modelo base puro.")
+            ml_model = base_model
 
-        # Configurações de otimização de pipeline
-        pipeline_kwargs = {
-            "task": "image-classification",
-            "model": model_path_to_load,
-            "device": device
-        }
+        # 4. OTIMIZAÇÃO PARA VPS (CPU)
+        if device == -1:
+            logger.info("Ambiente CPU detectado. Otimizando pesos para inferência...")
+            # Para PEFT models em CPU, podemos mesclar antes de quantizar ou usar como está
+            # Vamos manter simples para estabilidade no Windows
+            ml_model = ml_model.to(torch.float32)
+        else:
+            ml_model.to(device)
+            logger.info(f"Modelo carregado na GPU: {device}")
 
-        # Se estiver usando CUDA ou MPS, carrega em float16 para economizar VRAM sem perder precisão
-        if device != -1:
-            pipeline_kwargs["torch_dtype"] = torch.float16
-            logger.info(f"Otimização ativada: Carregando modelo em float16 no dispositivo {device}")
-
-        ml_pipeline = pipeline(**pipeline_kwargs)
-        with open("ml_init.log", "a") as f:
-            f.write("MODELO CARREGADO COM SUCESSO\n")
-        logger.info("Modelo de Machine Learning ViT carregado com sucesso!")
+        ml_model.eval()
+        logger.info("Motor Forense V2 (ConvNeXt-LoRA) carregado com sucesso!")
         
     except Exception as e:
-        import traceback
-        with open("ml_init.log", "a") as f:
-            f.write(f"ERRO DE STARTUP ML: {e}\n{traceback.format_exc()}\n")
-        logger.error(f"Erro crítico ao carregar o modelo ML: {e}")
-        ml_pipeline = None
+        logger.error(f"Erro ao carregar o modelo ConvNeXt: {e}")
+        ml_model = None
+        ml_processor = None
 
 def predict_image_ai(image: Image.Image) -> tuple[float, bool]:
     """
-    Realiza a inferência da imagem usando o modelo pré-treinado carregado.
-    Retorna (probability_of_fake, model_loaded).
+    Realiza a inferência usando o backbone ConvNeXt V2 + Adaptador LoRA.
     """
-    if ml_pipeline is None:
-        logger.warning("Pipeline de ML não está carregado. Retornando score 0.0.")
+    if ml_model is None or ml_processor is None:
+        logger.warning("Modelo de ML não carregado.")
         return 0.0, False
         
     try:
-        # A conversão RGB garante que imagens RGBA (PNGs transparentes) não quebrem o ViT
+        # 1. Pre-processamento
         image_rgb = image.convert('RGB')
+        inputs = ml_processor(images=image_rgb, return_tensors="pt")
         
-        # O pipeline do Transformers cuida do resize, center crop e normalização (Feature Extraction)
-        results = ml_pipeline(image_rgb)
-        
-        fake_prob = 0.0
-        human_prob = 0.0
-        
-        # Parser robusto para garantir a captura correta da probabilidade
-        for res in results:
-            label = res.get('label', '').lower()
-            score = res.get('score', 0.0)
+        device = get_optimal_device()
+        if device != -1:
+            inputs = {k: v.to(device).to(ml_model.dtype) for k, v in inputs.items()}
+        else:
+            inputs = {k: v.to(ml_model.dtype) for k, v in inputs.items()}
+
+        # 2. Inferência
+        with torch.no_grad():
+            outputs = ml_model(**inputs)
+            # Aplicar Softmax para converter logits em probabilidades
+            probs = torch.softmax(outputs.logits, dim=-1)
             
-            if 'artificial' in label or 'fake' in label:
-                fake_prob = score
-            elif 'human' in label or 'real' in label:
-                human_prob = score
+            # Convenção do nosso treino: 0 = IA/Manipulada, 1 = Real
+            # Para o fake_score externo, queremos probabilidade de ser IA (Label 0)
+            ai_prob = probs[0][0].item()
                 
-        # Se por acaso o pipeline retornar apenas a classe dominante e ela for "human"
-        if fake_prob == 0.0 and human_prob > 0.0:
-            fake_prob = max(0.0, 1.0 - human_prob)
-                
-        return float(fake_prob), True
+        return float(ai_prob), True
         
     except Exception as e:
-        logger.error(f"Erro durante a predição ML: {e}")
+        logger.error(f"Erro durante a predição ConvNeXt: {e}")
         return 0.0, False
