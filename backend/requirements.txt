@@ -35,3 +35,4 @@ python-multipart
 fpdf2==2.7.8
 mediapipe>=0.10.14
 opencv-python>=4.8.0
+peft==0.14.0
