@@ -280,7 +280,7 @@ def analyze_image(image_data: bytes | str, allow_screenshot: bool = False) -> di
 
         from concurrent.futures import ThreadPoolExecutor
 
-        with ThreadPoolExecutor(max_workers=7) as ex:
+        with ThreadPoolExecutor(max_workers=6) as ex:
             f_ml = ex.submit(predict_image_ai, img)
             f_ela = ex.submit(simple_ela, img, context.estimated_quality)
             f_cfa = ex.submit(analyze_cfa_artifacts, gray)
@@ -291,7 +291,7 @@ def analyze_image(image_data: bytes | str, allow_screenshot: bool = False) -> di
             f_prnu = ex.submit(analyze_prnu_variance, gray)
             f_laplace = ex.submit(analyze_laplace_variance, gray)
             f_rotation = ex.submit(analyze_rotation_stress, gray_tampering)
-            f_stat = ex.submit(analyze_statistics, img)  # Nova análise estatística
+            # Note: statistical analysis runs synchronously with downsampling for speed
 
             ml_score, is_ml_loaded = f_ml.result()
             ela_data = f_ela.result()
@@ -303,7 +303,9 @@ def analyze_image(image_data: bytes | str, allow_screenshot: bool = False) -> di
             ant_rep = f_anatomy.result()
             lap_data = f_laplace.result()
             rot_data = f_rotation.result()
-            stat_data = f_stat.result()  # Novo resultado estatístico
+
+        # Run statistical analysis synchronously (fast due to downsampling)
+        stat_data = analyze_statistics(img)
 
         # 4. Decisão via FusionEngine (FASE 2)
         metrics = ForensicMetrics(

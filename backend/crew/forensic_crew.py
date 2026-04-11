@@ -100,7 +100,11 @@ def run_forensic_crew(
 
 def _should_skip_llm(forensic_data: dict) -> bool:
     absolute_trigger = forensic_data.get("absolute_trigger")
-    if absolute_trigger in {"immunity", "cmfd", "anatomy"}:
+    if absolute_trigger in {"immunity", "cmfd", "anatomy", "signature"}:
+        return True
+
+    # Skip if we have a known AI signature (instant detection)
+    if forensic_data.get("known_ai_signature"):
         return True
 
     source_score = float(forensic_data.get("source_score", 0.0) or 0.0)

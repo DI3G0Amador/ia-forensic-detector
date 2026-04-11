@@ -63,6 +63,17 @@ def analyze_statistics(img: Image.Image = None, precomputed: dict = None) -> dic
     try:
         # Conversão para array numpy
         img_rgb = img.convert("RGB")
+
+        # PERFORMANCE: Downsample for statistical analysis (major speedup)
+        # Statistical features don't need 4K resolution
+        max_stat_dim = 512  # 512x512 is enough for stats
+        w, h = img_rgb.size
+        if max(w, h) > max_stat_dim:
+            ratio = max_stat_dim / max(w, h)
+            new_w = int(w * ratio)
+            new_h = int(h * ratio)
+            img_rgb = img_rgb.resize((new_w, new_h), Image.Resampling.LANCZOS)
+
         img_array = np.array(img_rgb)
 
         # Separação por canal
