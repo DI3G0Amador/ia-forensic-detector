@@ -325,7 +325,7 @@ export function ResultCard({ result, previewUrl }: ResultCardProps) {
                     />
                   </AnimatePresence>
                 </div>
-                <div className="p-4 bg-[rgba(10,10,10,0.6)] backdrop-blur-sm border-t border-white/5">
+                <div className="p-6 bg-[rgba(10,10,10,0.6)] backdrop-blur-sm border-t border-white/5 mt-auto">
                   <div className="flex flex-wrap gap-2 justify-center">
                     {tabs.map(tab => (
                       <button
@@ -376,7 +376,7 @@ export function ResultCard({ result, previewUrl }: ResultCardProps) {
 
       {/* Sinais de decisão do motor */}
       {hasDecisionSignals && (
-        <motion.div variants={itemVariants} className="grid grid-cols-1 xl:grid-cols-[1.2fr_0.8fr] gap-4">
+        <motion.div variants={itemVariants} className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <div className="card p-5 border border-[var(--color-danger)]/25 bg-[linear-gradient(135deg,rgba(145,28,28,0.14),rgba(20,20,20,0.82))]">
             <div className="flex items-center gap-2 mb-3">
               <Radar className="w-4 h-4 text-[var(--color-danger)]" />
