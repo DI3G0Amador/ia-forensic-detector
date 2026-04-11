@@ -24,6 +24,10 @@ class ForensicMetrics:
     stat_entropy: float = 0.0
     lbp_variance: float = 0.0
     stat_signals: list = None  # Lista de sinais estatísticos detectados
+    # Sprint 13 - Signature detection
+    known_ai_signature: Optional[str] = (
+        None  # Assinatura de IA detectada (Gemini, DALL-E, etc.)
+    )
 
     def __post_init__(self):
         if self.stat_signals is None:
@@ -151,8 +155,33 @@ class FusionEngine:
             context.is_screenshot or context.is_high_compression or context.is_low_res
         )
 
-        # Limiar neural reduzido para 0.85 para capturar IAs ultra-realistas
-        can_veto = not is_dirty and metrics.ml_score < 0.85
+        # Check for conflict evidence (Sprint 13 - Surgical Veto Override)
+        # If there are strong IA signals, we should NOT apply the hardware veto
+        stat_signals = getattr(metrics, "stat_signals", []) or []
+        has_stat_consensus = len(stat_signals) >= 2
+        has_export_signature = metrics.export_like_score >= 1.0
+        has_ai_signature = bool(metrics.known_ai_signature)
+
+        # Base veto condition: real photos with high PRNU
+        base_can_veto = not is_dirty and metrics.ml_score < 0.85
+
+        # Override veto if there's conflict evidence (AI signatures)
+        if has_stat_consensus or has_export_signature or has_ai_signature:
+            base_can_veto = False
+            if has_stat_consensus:
+                suppressed_signals.append(
+                    "PRNU Veto (Evidência de Conflito: DNA Estatístico)"
+                )
+            if has_export_signature:
+                suppressed_signals.append(
+                    "PRNU Veto (Evidência de Conflito: Export Sintética)"
+                )
+            if has_ai_signature:
+                suppressed_signals.append(
+                    f"PRNU Veto (Evidência de Conflito: Assinatura {metrics.known_ai_signature})"
+                )
+
+        can_veto = base_can_veto
 
         if metrics.prnu_var > 7.0 and can_veto:
             source_score = min(source_score, 0.20)
@@ -283,6 +312,14 @@ class FusionEngine:
             classification = "IA (Anomalia Biológica)"
             absolute_trigger = "anatomy"
             fake_score = max(fake_score, 0.95)
+
+        # Sprint 13: Assinatura de IA conhecida (Trigger Absoluto)
+        if metrics.known_ai_signature:
+            classification = f"IA Detectada ({metrics.known_ai_signature})"
+            absolute_trigger = "signature"
+            fake_score = max(fake_score, 0.99)
+            if f"Assinatura: {metrics.known_ai_signature}" not in dominant_signals:
+                dominant_signals.insert(0, f"Assinatura: {metrics.known_ai_signature}")
 
         # Registro de sinais suprimidos (para transparência no dashboard)
         for sig, val in m.items():

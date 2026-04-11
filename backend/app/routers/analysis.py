@@ -303,6 +303,7 @@ async def analyze_endpoint(
             stat_skewness=result.get("stat_skewness"),
             stat_entropy=result.get("stat_entropy"),
             lbp_variance=result.get("lbp_variance"),
+            known_ai_signature=result.get("known_ai_signature"),
             upsell_message="Quer o relatório completo com PDF, heatmap em alta qualidade e análise técnica detalhada por apenas R$ 49,90? Clique aqui.",
             credits_remaining=credits_left,
             reports_remaining=reports_left,

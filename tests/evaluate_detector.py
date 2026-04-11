@@ -302,6 +302,7 @@ def main() -> None:
                     "rotation_stress_score", ""
                 ),
                 "is_screenshot": forensic_result.get("is_screenshot", False),
+                "known_ai_signature": forensic_result.get("known_ai_signature", ""),
                 "absolute_trigger": forensic_result.get("absolute_trigger", ""),
                 "dominant_signals": "|".join(
                     forensic_result.get("dominant_signals", []) or []

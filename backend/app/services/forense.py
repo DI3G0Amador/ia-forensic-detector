@@ -16,6 +16,7 @@ from tools.screenshot_tool import analyze_screenshot, extract_screenshot_focus_r
 from tools.laplace_tool import analyze_laplace_variance
 from tools.rotation_tool import analyze_rotation_stress
 from tools.statistical_tool import analyze_statistics
+from tools.signature_tool import check_ai_signatures
 
 # Limite máximo de dimensão para as análises matemáticas pesadas (evitar OOM)
 MAX_IMAGE_DIMENSION = 4096
@@ -238,18 +239,17 @@ def analyze_image(image_data: bytes | str, allow_screenshot: bool = False) -> di
             }
 
         has_camera_exif, has_ai_signature = extract_metadata_flags(img)
+
+        # Sprint 13: Full signature analysis (now runs through full pipeline)
+        known_ai_signature = check_ai_signatures(img, image_bytes)
+
         export_like_score = compute_export_like_score(
             img, has_camera_exif=has_camera_exif, is_screenshot=context.is_screenshot
         )
-        if has_ai_signature:
-            return {
-                "fake_score": 0.99,
-                "classification": "IA Detectada",
-                "message": "Assinatura de IA encontrada nos metadados.",
-                "is_screenshot": False,
-                "source_score": 0.99,
-                "tampering_score": 0.0,
-            }
+
+        # Note: We no longer short-circuit on AI signature
+        # This allows the full analysis to run for the technical report
+        # The signature trigger is now handled in fusion_engine.py
 
         # 3. Análises Paralelas
         img_for_physics = img
@@ -325,6 +325,7 @@ def analyze_image(image_data: bytes | str, allow_screenshot: bool = False) -> di
             stat_entropy=stat_data.get("stat_entropy", 0.0),
             lbp_variance=stat_data.get("lbp_variance", 0.0),
             stat_signals=stat_data.get("signals", []),
+            known_ai_signature=known_ai_signature,
         )
 
         res = FusionEngine.evaluate(metrics, context)
@@ -369,6 +370,7 @@ def analyze_image(image_data: bytes | str, allow_screenshot: bool = False) -> di
             "stat_skewness": stat_data.get("stat_skewness", 0.0),
             "stat_entropy": stat_data.get("stat_entropy", 0.0),
             "lbp_variance": stat_data.get("lbp_variance", 0.0),
+            "known_ai_signature": known_ai_signature,
         }
     except Exception as e:
         import traceback

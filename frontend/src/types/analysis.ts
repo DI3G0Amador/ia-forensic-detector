@@ -73,6 +73,7 @@ export interface AnalysisResponse {
   stat_skewness?: number | null
   stat_entropy?: number | null
   lbp_variance?: number | null
+  known_ai_signature?: string | null
 
   // Screenshot intelligence / ROI
   screenshot_roi_applied?: boolean

@@ -184,3 +184,7 @@ class AnalysisResponse(BaseModel):
     lbp_variance: Optional[float] = Field(
         None, description="Variância do padrão LBP (micro-textura)"
     )
+    known_ai_signature: Optional[str] = Field(
+        None,
+        description="Assinatura de IA detectada (Gemini, DALL-E, Midjourney, etc.)",
+    )
