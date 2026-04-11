@@ -68,6 +68,7 @@ def run_manipulation_chamber(forensic_data: dict) -> str:
 
     return report
 
+
 def run_signal_chamber(forensic_data: dict) -> str:
     """
     Câmara focada na física do sensor (Ruído e Frequência).
@@ -122,26 +123,6 @@ def run_signal_chamber(forensic_data: dict) -> str:
 
     return report
 
-    report += "### PRNU (Photo-Response Non-Uniformity)\n"
-    if prnu_var > 4.5:
-        report += f"- Ruído do sensor: Natural (Variância: {prnu_var:.2f})\n"
-        report += "- Característica de silício de câmera real detectada.\n"
-    elif prnu_var < 2.0:
-        report += f"- Ruído do sensor: Baixo (Variância: {prnu_var:.2f}) - Ruído liso (Synthetic Noise)\n"
-        report += (
-            "- Ausência de imperfeições térmicas; típico de imagens geradas por IA.\n"
-        )
-    else:
-        report += f"- Ruído do sensor: Zona intermediária ({prnu_var:.2f})\n"
-    report += "\n"
-
-    report += "### CFA (Color Filter Array - Padrão Bayer)\n"
-    if cfa_grad > 4.0:
-        report += f"- Gradiente Bayer: Irregular ({cfa_grad:.2f})\n"
-        report += "- Consistente com a interpolação física de um sensor real.\n"
-    else:
-        report += f"- Gradiente Bayer: Suave ({cfa_grad:.2f})\n"
-        report += "- Transições de cor perfeitas demais; indício de redes neurais.\n"
     return report
 
 
@@ -225,6 +206,7 @@ def run_all_chambers(forensic_data: dict) -> dict:
         "semantic": run_semantic_chamber(forensic_data),
         "metadata": run_metadata_chamber(forensic_data),
         "statistical": run_statistical_chamber(forensic_data),
+        "deepfake": run_deepfake_chamber(forensic_data),
     }
 
 
@@ -282,6 +264,43 @@ def run_statistical_chamber(forensic_data: dict) -> str:
         for sig in signals:
             report += f"- {sig}\n"
 
+    return report
+
+
+def run_deepfake_chamber(forensic_data: dict) -> str:
+    """
+    Câmara focada na detecção de deepfakes (Face Swap).
+    Usa dados pré-computados do forense.py - SEM re-execução de tools.
+    """
+    report = "## CÂMARA DE DEEPFAKE (Manipulação Facial)\n\n"
+
+    # LIDO DIRETO DO DICIONÁRIO
+    deepfake_score = forensic_data.get("deepfake_score", 0.0)
+    deepfake_signals = forensic_data.get("deepfake_signals", [])
+    face_detected = forensic_data.get("deepfake_face_detected", False)
+
+    if not face_detected:
+        report += "### Status\n"
+        report += "- Nenhuma face detectada para análise de deepfake.\n"
+        report += "- Análise de manipulação facial não aplicável.\n"
+        return report
+
+    report += f"### Score de Deepfake\n"
+    if deepfake_score > 0.7:
+        report += f"- **ALTA PROBABILIDADE DE FACE SWAP**: {deepfake_score:.2f}\n"
+    elif deepfake_score > 0.5:
+        report += f"- **ALERTA**: Probabilidade moderada de manipulação facial: {deepfake_score:.2f}\n"
+    elif deepfake_score > 0.3:
+        report += f"- Sinais leves de deepfake detectados: {deepfake_score:.2f}\n"
+    else:
+        report += f"- Sem evidências de manipulação facial: {deepfake_score:.2f}\n"
+
+    if deepfake_signals:
+        report += "\n### Sinais de Deepfake Detectados\n"
+        for sig in deepfake_signals:
+            report += f"- {sig}\n"
+
+    report += "\n"
     return report
 
 

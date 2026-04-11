@@ -17,6 +17,7 @@ from tools.laplace_tool import analyze_laplace_variance
 from tools.rotation_tool import analyze_rotation_stress
 from tools.statistical_tool import analyze_statistics
 from tools.signature_tool import check_ai_signatures
+from tools.deepfake_tool import analyze_deepfake
 
 # Limite máximo de dimensão para as análises matemáticas pesadas (evitar OOM)
 MAX_IMAGE_DIMENSION = 4096
@@ -291,6 +292,7 @@ def analyze_image(image_data: bytes | str, allow_screenshot: bool = False) -> di
             f_prnu = ex.submit(analyze_prnu_variance, gray)
             f_laplace = ex.submit(analyze_laplace_variance, gray)
             f_rotation = ex.submit(analyze_rotation_stress, gray_tampering)
+            f_deepfake = ex.submit(analyze_deepfake, img)
             # Note: statistical analysis runs synchronously with downsampling for speed
 
             ml_score, is_ml_loaded = f_ml.result()
@@ -303,6 +305,7 @@ def analyze_image(image_data: bytes | str, allow_screenshot: bool = False) -> di
             ant_rep = f_anatomy.result()
             lap_data = f_laplace.result()
             rot_data = f_rotation.result()
+            deepfake_data = f_deepfake.result()
 
         # Run statistical analysis synchronously (fast due to downsampling)
         stat_data = analyze_statistics(img)
@@ -328,6 +331,8 @@ def analyze_image(image_data: bytes | str, allow_screenshot: bool = False) -> di
             lbp_variance=stat_data.get("lbp_variance", 0.0),
             stat_signals=stat_data.get("signals", []),
             known_ai_signature=known_ai_signature,
+            deepfake_score=deepfake_data.get("deepfake_score", 0.0),
+            deepfake_signals=deepfake_data.get("signals", []),
         )
 
         res = FusionEngine.evaluate(metrics, context)
@@ -373,6 +378,9 @@ def analyze_image(image_data: bytes | str, allow_screenshot: bool = False) -> di
             "stat_entropy": stat_data.get("stat_entropy", 0.0),
             "lbp_variance": stat_data.get("lbp_variance", 0.0),
             "known_ai_signature": known_ai_signature,
+            "deepfake_score": deepfake_data.get("deepfake_score", 0.0),
+            "deepfake_signals": deepfake_data.get("signals", []),
+            "deepfake_face_detected": deepfake_data.get("face_detected", False),
         }
     except Exception as e:
         import traceback

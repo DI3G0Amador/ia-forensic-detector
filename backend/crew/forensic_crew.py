@@ -124,6 +124,18 @@ def run_forensic_crew(
                 "stat_signals": forensic_data.get("stat_signals", []),
             },
         ),
+        # Deepfake Analyst (Sprint 14)
+        AgentReport(
+            agent_name="Deepfake Analyst",
+            score=forensic_data.get("deepfake_score", 0.0),
+            confidence=80 if forensic_data.get("deepfake_face_detected", False) else 0,
+            explanation=_format_deepfake_explanation(forensic_data),
+            raw_metrics={
+                "deepfake_score": forensic_data.get("deepfake_score", 0),
+                "deepfake_signals": forensic_data.get("deepfake_signals", []),
+                "face_detected": forensic_data.get("deepfake_face_detected", False),
+            },
+        ),
     ]
 
     for r in agent_reports:
@@ -590,3 +602,20 @@ def _format_statistical_explanation(data: dict) -> str:
     elif len(signals) == 1:
         return f"Um sinal estatístico anômalo detectado: {signals[0] if signals else 'Nenhum'}. Requer validação cruzada."
     return f"Padrões estatísticos dentro da normalidade. DNA matemático da imagem é consistente com fotografia real."
+
+
+def _format_deepfake_explanation(data: dict) -> str:
+    score = data.get("deepfake_score", 0.0)
+    signals = data.get("deepfake_signals", [])
+    face_detected = data.get("deepfake_face_detected", False)
+
+    if not face_detected:
+        return "Nenhuma face detectada para análise de deepfake. Análise de manipulação facial não aplicável."
+
+    if score > 0.7:
+        return f"ALTA PROBABILIDADE DE FACE SWAP: Score={score:.2f}. Manipulação facial detectada com alta confiança. Sinais: {', '.join(signals) if signals else 'Análise de fronteira, crominância e textura'}."
+    elif score > 0.5:
+        return f"ALERTA DE DEEPFAKE: Score={score:.2f}. Probabilidade moderada de manipulação facial. Requer validação cruzada."
+    elif score > 0.3:
+        return f"Sinais leves de deepfake detectados (score={score:.2f}). Pode ser variação natural de iluminação."
+    return f"Sem evidências de manipulação facial (score={score:.2f}). Face consistente com fotografia natural."

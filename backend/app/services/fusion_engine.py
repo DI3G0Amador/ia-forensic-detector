@@ -28,10 +28,15 @@ class ForensicMetrics:
     known_ai_signature: Optional[str] = (
         None  # Assinatura de IA detectada (Gemini, DALL-E, etc.)
     )
+    # Sprint 14 - Deepfake detection
+    deepfake_score: float = 0.0
+    deepfake_signals: list = None  # Lista de sinais de deepfake
 
     def __post_init__(self):
         if self.stat_signals is None:
             self.stat_signals = []
+        if self.deepfake_signals is None:
+            self.deepfake_signals = []
 
 
 @dataclass
@@ -253,6 +258,25 @@ class FusionEngine:
             + (metrics.rotation_stress * 0.15)
             + (metrics.fft_tampering * 0.05 * m["fft"])
         )
+
+        # Sprint 14: Add deepfake score to tampering analysis
+        deepfake_score = getattr(metrics, "deepfake_score", 0.0)
+        deepfake_signals = getattr(metrics, "deepfake_signals", []) or []
+
+        # If deepfake detected, increase tampering score significantly
+        if deepfake_score > 0.5:
+            tampering_score = max(tampering_score, deepfake_score * 0.8)
+            for sig in deepfake_signals:
+                if sig not in dominant_signals:
+                    dominant_signals.append(sig)
+
+        # SPRINT 14: Deepfake Absolute Trigger
+        # If deepfake is very strong, lock the verdict to "Manipulada"
+        if deepfake_score > 0.85:
+            absolute_trigger = "deepfake"
+            tampering_score = max(tampering_score, 0.95)
+            dominant_signals.insert(0, "Face Swap Detectado (Deepfake)")
+            logger.debug(f"Deepfake trigger locked: score={deepfake_score}")
 
         if tampering_score > 0.55:
             class_integridade = "Manipulada Digitalmente"
