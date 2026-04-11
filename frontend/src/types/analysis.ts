@@ -57,6 +57,8 @@ export interface AnalysisResponse {
   classificacao_origem?: string | null
   tampering_score?: number | null
   classificacao_integridade?: string | null
+  combined_verdict?: string | null
+  combined_summary?: string | null
   dominant_signals?: string[] | null
   suppressed_signals?: string[] | null
 

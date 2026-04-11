@@ -346,6 +346,8 @@ def analyze_image(image_data: bytes | str, allow_screenshot: bool = False) -> di
             "classificacao_origem": res.classificacao_origem,
             "tampering_score": res.tampering_score,
             "classificacao_integridade": res.classificacao_integridade,
+            "combined_verdict": res.combined_verdict,
+            "combined_summary": res.combined_summary,
             "dominant_signals": res.dominant_signals,
             "suppressed_signals": res.suppressed_signals,
             "laplace_var": lap_data["laplace_var"],

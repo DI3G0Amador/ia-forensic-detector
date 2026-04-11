@@ -136,6 +136,12 @@ class AnalysisResponse(BaseModel):
         None,
         description="Classificação de integridade: Intacta, Manipulada Digitalmente, ou Possível Edição Leve",
     )
+    combined_verdict: Optional[str] = Field(
+        None, description="Veredito combinado da Matriz 2D (Origem + Integridade)"
+    )
+    combined_summary: Optional[str] = Field(
+        None, description="Resumo textual do veredito combinado da Matriz 2D"
+    )
     dominant_signals: Optional[list] = Field(
         None, description="Lista dos 2 sinais mais fortes detectados"
     )

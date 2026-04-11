@@ -267,6 +267,8 @@ async def analyze_endpoint(
             classificacao_origem=classificacao_origem,
             tampering_score=result.get("tampering_score"),
             classificacao_integridade=result.get("classificacao_integridade"),
+            combined_verdict=result.get("combined_verdict"),
+            combined_summary=result.get("combined_summary"),
             dominant_signals=result.get("dominant_signals"),
             suppressed_signals=result.get("suppressed_signals"),
             # Fase 4: Ferramentas Avançadas

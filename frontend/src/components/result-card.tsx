@@ -46,6 +46,26 @@ function getClassificationStyle(classification: string, absoluteTrigger?: string
   return { badge: 'badge-incerto', color: 'var(--color-warning)', icon: HelpCircle, label: classification || 'Incerto' }
 }
 
+function getCombinedVerdictStyle(verdict?: string | null) {
+  if (!verdict) {
+    return { color: 'var(--color-warning)', border: 'var(--color-warning)', badge: 'Leitura Matricial' }
+  }
+
+  if (verdict.includes('Origem IA')) {
+    return { color: 'var(--color-danger)', border: 'var(--color-danger)', badge: 'Leitura Matricial' }
+  }
+
+  if (verdict.includes('Origem Incerta')) {
+    return { color: 'var(--color-warning)', border: 'var(--color-warning)', badge: 'Leitura Matricial' }
+  }
+
+  if (verdict.includes('Manipulada') || verdict.includes('Edição')) {
+    return { color: 'var(--color-warning)', border: 'var(--color-warning)', badge: 'Leitura Matricial' }
+  }
+
+  return { color: 'var(--color-success)', border: 'var(--color-success)', badge: 'Leitura Matricial' }
+}
+
 const containerVariants: Variants = {
   hidden: { opacity: 0 },
   visible: {
@@ -64,6 +84,7 @@ export function ResultCard({ result, previewUrl }: ResultCardProps) {
   const [activeTab, setActiveTab] = useState<'original' | 'ela' | 'fft' | 'prnu'>('original')
   
   const style = getClassificationStyle(result.classification, result.absolute_trigger)
+  const combinedStyle = getCombinedVerdictStyle(result.combined_verdict)
   const Icon = style.icon
 
   const metrics = [
@@ -130,8 +151,8 @@ export function ResultCard({ result, previewUrl }: ResultCardProps) {
   const tabs = [
     { id: 'original', label: 'Original', src: previewUrl || result.thumbnail || '', color: 'var(--color-text-primary)' },
     { id: 'ela', label: 'Espectro ELA', src: result.ela_heatmap || '', color: 'var(--color-warning)' },
-    { id: 'fft', label: 'Espectro FFT', src: result.fft_heatmap || '', color: 'var(--color-danger)' },
-    { id: 'prnu', label: 'Ruído PRNU', src: result.prnu_heatmap || '', color: 'var(--color-accent)' }
+    { id: 'prnu', label: 'Ruído PRNU', src: result.prnu_heatmap || '', color: 'var(--color-accent)' },
+    { id: 'fft', label: 'FFT (Avançado)', src: result.fft_heatmap || '', color: 'var(--color-danger)' }
   ].filter(tab => tab.src) as { id: 'original' | 'ela' | 'fft' | 'prnu', label: string, src: string, color: string }[]
 
   const dominantSignals = result.dominant_signals || []
@@ -139,6 +160,8 @@ export function ResultCard({ result, previewUrl }: ResultCardProps) {
   const hasDecisionSignals = dominantSignals.length > 0 || suppressedSignals.length > 0
 
   const cleanDescription = result.classification_text.replace(/^Probabilidade de IA: [\d.]+% - /i, '')
+  const matrixHeadline = result.combined_verdict || result.classification
+  const matrixSummary = result.combined_summary || cleanDescription
 
   return (
     <motion.div className="space-y-6" variants={containerVariants} initial="hidden" animate="visible">
@@ -192,14 +215,32 @@ export function ResultCard({ result, previewUrl }: ResultCardProps) {
                 <Icon className="w-6 h-6" style={{ color: style.color }} />
                 <span className={style.badge}>{style.label}</span>
               </div>
+              {result.combined_verdict && (
+                <div
+                  className="px-3 py-1 rounded-full text-[0.65rem] font-bold border"
+                  style={{
+                    color: combinedStyle.color,
+                    borderColor: combinedStyle.border,
+                    background: `${combinedStyle.color}15`,
+                  }}
+                >
+                  {combinedStyle.badge}: {result.combined_verdict}
+                </div>
+              )}
               <div className="hidden md:block w-px h-6 bg-white/10" />
               <div className={`px-3 py-1 rounded-full text-[0.65rem] font-bold border ${result.credit_used ? 'bg-amber-500/10 text-amber-500 border-amber-500/20' : 'bg-blue-500/10 text-blue-500 border-blue-500/20'}`}>
                 {result.credit_message} ({result.credits_remaining} restantes)
               </div>
             </div>
             
-            <p className="text-base font-medium mb-2 text-[var(--color-text-primary)]">Conclusão Analítica</p>
-            <p className="text-sm leading-relaxed text-[var(--color-text-secondary)] opacity-90">{cleanDescription}</p>
+            <p className="text-base font-medium mb-2 text-[var(--color-text-primary)]">Leitura Principal da Matriz 2D</p>
+            <p className="text-lg font-semibold mb-2" style={{ color: combinedStyle.color }}>{matrixHeadline}</p>
+            <p className="text-sm leading-relaxed text-[var(--color-text-secondary)] opacity-90">{matrixSummary}</p>
+            {result.classification && result.classification !== matrixHeadline && (
+              <p className="text-[0.72rem] mt-3 text-[var(--color-text-muted)]">
+                Veredito operacional do motor: <span className="font-semibold text-[var(--color-text-primary)]">{result.classification}</span>
+              </p>
+            )}
           </div>
         </div>
       </motion.div>
