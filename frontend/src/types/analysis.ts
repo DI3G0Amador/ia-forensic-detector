@@ -79,6 +79,11 @@ export interface AnalysisResponse {
   screenshot_roi_applied?: boolean
   screenshot_roi_reason?: string | null
 
+  // Sprint 14: Deepfake Detection
+  deepfake_score?: number | null
+  deepfake_signals?: string[] | null
+  deepfake_face_detected?: boolean | null
+
   // Freemium
   upsell_message: string
   credits_remaining: number

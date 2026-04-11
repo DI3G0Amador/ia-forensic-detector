@@ -316,6 +316,19 @@
     box-shadow: 0 0 12px var(--color-warning-glow);
   }
 
+  .badge-absolute {
+    background: linear-gradient(135deg, rgba(220,38,68,0.2), rgba(180,30,50,0.15));
+    color: var(--color-danger);
+    border: 1px solid rgba(220,38,68,0.4);
+    padding: 0.35rem 1rem;
+    border-radius: 9999px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    box-shadow: 0 0 20px rgba(220,38,68,0.3);
+  }
+
   /* Shake animation — CPF validation */
   @keyframes shake {
     0%, 100% { transform: translateX(0); }

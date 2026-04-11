@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { motion, type Variants, AnimatePresence } from 'framer-motion'
 import type { AnalysisResponse } from '@/types/analysis'
-import { ShieldAlert, ShieldCheck, HelpCircle, Zap, Activity, BarChart3, Maximize, Scissors, FileDown, ScanEye, Waves, MoveUpRight, Radar, ShieldOff, Crop, Sparkles } from 'lucide-react'
+import { ShieldAlert, ShieldCheck, HelpCircle, Zap, Activity, BarChart3, Maximize, Scissors, FileDown, ScanEye, Waves, MoveUpRight, Radar, ShieldOff, Crop, Sparkles, UserCog } from 'lucide-react'
 import { DownloadModal } from './download-modal'
 
 interface ResultCardProps {
@@ -23,9 +23,10 @@ function getClassificationStyle(classification: string, absoluteTrigger?: string
   
   if (absoluteTrigger) {
     let label = classification
-    if (absoluteTrigger === 'immunity') label = '🛡️ Real (Autenticidade de Hardware)'
-    if (absoluteTrigger === 'anatomy') label = '🧬 IA (Aberrações Biológicas)'
-    if (absoluteTrigger === 'cmfd') label = '✂️ IA (Clonagem/Photoshop Detectado)'
+    if (absoluteTrigger === 'immunity') label = 'Real (Autenticidade de Hardware)'
+    if (absoluteTrigger === 'anatomy') label = 'IA (Aberrações Biológicas)'
+    if (absoluteTrigger === 'cmfd') label = 'IA (Clonagem/Photoshop Detectado)'
+    if (absoluteTrigger === 'deepfake') label = 'Manipulação Facial (Face Swap)'
     
     return { 
       badge: 'badge-absolute', 
@@ -67,6 +68,54 @@ function getCombinedVerdictStyle(verdict?: string | null) {
   return { color: 'var(--color-success)', border: 'var(--color-success)', badge: 'Leitura Matricial' }
 }
 
+function DeepfakeSection({ result }: { result: AnalysisResponse }) {
+  if (result.deepfake_score === undefined || !result.deepfake_face_detected) return null
+  
+  const score = result.deepfake_score || 0
+  const isHighRisk = score > 0.5
+  
+  return (
+    <motion.div variants={itemVariants} className="card p-4 border-2" style={{ 
+      borderColor: isHighRisk ? 'var(--color-danger)' : 'var(--color-warning)',
+      background: `linear-gradient(135deg, ${isHighRisk ? 'rgba(220,38,38,0.12)' : 'rgba(245,158,11,0.08)'}, rgba(15,15,15,0.95))`
+    }}>
+      <div className="flex items-center justify-between flex-wrap gap-3">
+        <div className="flex items-center gap-3">
+          <UserCog className="w-5 h-5" style={{ color: isHighRisk ? 'var(--color-danger)' : 'var(--color-warning)' }} />
+          <div>
+            <h4 className="text-[0.72rem] font-bold uppercase tracking-wider text-[var(--color-text-muted)]">Detecção de Deepfake (Face Swap)</h4>
+            <p className="text-sm font-semibold" style={{ color: isHighRisk ? 'var(--color-danger)' : 'var(--color-text-primary)' }}>
+              Score: {(score * 100).toFixed(0)}%
+            </p>
+          </div>
+        </div>
+        {isHighRisk && (
+          <span className="px-3 py-1 rounded-full text-[0.65rem] font-bold" style={{ 
+            background: 'rgba(220,38,38,0.15)', 
+            color: 'var(--color-danger)',
+            border: '1px solid rgba(220,38,238,0.3)'
+          }}>
+            Face Swap Detectado
+          </span>
+        )}
+      </div>
+      {result.deepfake_signals && result.deepfake_signals.length > 0 && (
+        <div className="mt-3 flex flex-wrap gap-2">
+          {result.deepfake_signals.map((signal, idx) => (
+            <span key={idx} className="px-2 py-1 rounded text-[0.6rem] font-medium" style={{ 
+              background: 'rgba(220,38,68,0.10)', 
+              color: 'var(--color-danger)',
+              border: '1px solid rgba(220,38,68,0.2)'
+            }}>
+              {signal}
+            </span>
+          ))}
+        </div>
+      )}
+    </motion.div>
+  )
+}
+
 const containerVariants: Variants = {
   hidden: { opacity: 0 },
   visible: {
@@ -80,6 +129,21 @@ const itemVariants: Variants = {
   visible: { opacity: 1, y: 0, transition: { type: "spring", stiffness: 300, damping: 25 } }
 }
 
+function formatMetricValue(key: string, value: number): string {
+  // Normalizar valores para exibição consistente
+  if (key === 'ml_score' || key === 'ela_score' || key === 'laplace_anomaly_score' || 
+      key === 'rotation_stress_score' || key === 'deepfake_score' || key === 'anatomy_score') {
+    return (value * 100).toFixed(0) + '%'
+  }
+  if (key === 'prnu_var' || key === 'cfa_grad' || key === 'lbp_variance') {
+    return value.toFixed(4)
+  }
+  if (key === 'ela_origin' || key === 'ela_tampering') {
+    return (value * 100).toFixed(1) + '%'
+  }
+  return value.toFixed(2)
+}
+
 export function ResultCard({ result, previewUrl }: ResultCardProps) {
   const [isDownloadModalOpen, setIsDownloadModalOpen] = useState(false)
   const [activeTab, setActiveTab] = useState<'original' | 'ela' | 'prnu'>('original')
@@ -88,10 +152,15 @@ export function ResultCard({ result, previewUrl }: ResultCardProps) {
   const combinedStyle = getCombinedVerdictStyle(result.combined_verdict)
   const Icon = style.icon
 
+  // Calcular percentages reais dos scores principais para exibição
+  const sourcePercent = ((result.source_score ?? result.ml_score ?? 0) * 100).toFixed(0)
+  const tamperingPercent = ((result.tampering_score ?? result.ela_tampering ?? 0) * 100).toFixed(0)
+  const fakePercent = ((result.fake_score ?? result.ia_probability_percent / 100) * 100).toFixed(0)
+
   const metrics = [
     {
       label: 'Nível ELA',
-      value: result.ela_score.toFixed(2),
+      value: formatMetricValue('ela_score', result.ela_score),
       icon: Zap,
       tooltip: 'Identifica "colagens" comparando a qualidade de compressão entre diferentes partes da imagem.',
     },
@@ -109,7 +178,7 @@ export function ResultCard({ result, previewUrl }: ResultCardProps) {
     },
     {
       label: 'Cérebro ML',
-      value: result.ml_score.toFixed(2),
+      value: formatMetricValue('ml_score', result.ml_score),
       icon: ShieldCheck,
       tooltip: 'Nosso cérebro neural que aprendeu a reconhecer as texturas artificiais que as IAs deixam pra trás.',
     },
@@ -127,7 +196,7 @@ export function ResultCard({ result, previewUrl }: ResultCardProps) {
   if (result.laplace_anomaly_score !== undefined) {
     metrics.push({
       label: 'Bordas',
-      value: (result.laplace_anomaly_score || 0).toFixed(2),
+      value: formatMetricValue('laplace_anomaly_score', result.laplace_anomaly_score),
       icon: Waves,
       tooltip: 'Analisa a nitidez das bordas. A IA tende a criar bordas artificialmente "duras" ou com processamento excessivo de contraste.',
     })
@@ -136,7 +205,7 @@ export function ResultCard({ result, previewUrl }: ResultCardProps) {
   if (result.rotation_stress_score !== undefined) {
     metrics.push({
       label: 'Rotação',
-      value: (result.rotation_stress_score || 0).toFixed(2),
+      value: formatMetricValue('rotation_stress_score', result.rotation_stress_score),
       icon: MoveUpRight,
       tooltip: 'Detecta se partes da imagem foram giradas ou esticadas. É uma prova física de que a foto passou por um software de edição.',
     })
@@ -145,9 +214,18 @@ export function ResultCard({ result, previewUrl }: ResultCardProps) {
   if (result.lbp_variance !== undefined) {
     metrics.push({
       label: 'DNA Estatístico',
-      value: (result.lbp_variance || 0).toFixed(2),
+      value: result.lbp_variance.toFixed(2),
       icon: Sparkles,
       tooltip: 'Analisa a micro-textura e a distribuição matemática dos pixels. IAs apresentam padrões de "limpeza" estatística não naturais.',
+    })
+  }
+
+  if (result.deepfake_score !== undefined && result.deepfake_face_detected) {
+    metrics.push({
+      label: 'Face Swap',
+      value: formatMetricValue('deepfake_score', result.deepfake_score),
+      icon: UserCog,
+      tooltip: 'Detecção de manipulação facial (deepfake/face swap). Analisa bordas, crominância e textura da face.',
     })
   }
 
@@ -174,7 +252,8 @@ export function ResultCard({ result, previewUrl }: ResultCardProps) {
 
   return (
     <motion.div className="space-y-6" variants={containerVariants} initial="hidden" animate="visible">
-      {/* Gauge principal */}
+      <DeepfakeSection result={result} />
+
       {/* Header com Dual Gauge */}
       <motion.div variants={itemVariants} className="card p-6 md:p-8 bg-gradient-to-br from-[var(--color-bg-elevated)] to-[var(--color-bg-secondary)] border-b-2 border-accent-glow">
         <div className="flex flex-col md:flex-row items-center gap-10">
@@ -192,7 +271,7 @@ export function ResultCard({ result, previewUrl }: ResultCardProps) {
                   />
                 </svg>
                 <div className="absolute inset-0 flex items-center justify-center flex-col">
-                  <span className="text-xl font-bold" style={{ color: getScoreColor(result.source_score || 0) }}>{((result.source_score || 0) * 100).toFixed(0)}%</span>
+                  <span className="text-xl font-bold" style={{ color: getScoreColor(result.source_score || 0) }}>{sourcePercent}%</span>
                 </div>
               </div>
               <span className="text-[0.6rem] mt-2 font-bold uppercase tracking-wider text-[var(--color-text-muted)]">Origem IA</span>
@@ -211,7 +290,7 @@ export function ResultCard({ result, previewUrl }: ResultCardProps) {
                   />
                 </svg>
                 <div className="absolute inset-0 flex items-center justify-center flex-col">
-                  <span className="text-xl font-bold" style={{ color: getScoreColor(result.tampering_score || 0) }}>{((result.tampering_score || 0) * 100).toFixed(0)}%</span>
+                  <span className="text-xl font-bold" style={{ color: getScoreColor(result.tampering_score || 0) }}>{tamperingPercent}%</span>
                 </div>
               </div>
               <span className="text-[0.6rem] mt-2 font-bold uppercase tracking-wider text-[var(--color-text-muted)]">Edição</span>
@@ -260,10 +339,12 @@ export function ResultCard({ result, previewUrl }: ResultCardProps) {
           <div className="card p-5 border-l-4" style={{ borderColor: (result.source_score || 0) > 0.65 ? 'var(--color-danger)' : (result.source_score || 0) < 0.35 ? 'var(--color-success)' : 'var(--color-warning)' }}>
             <h4 className="text-[0.65rem] font-bold uppercase tracking-wider text-[var(--color-text-muted)] mb-1">Eixo de Origem</h4>
             <p className="text-lg font-bold">{result.classificacao_origem || 'Indefinida'}</p>
+            <p className="text-sm text-[var(--color-text-muted)] mt-1">Score: {(result.source_score * 100).toFixed(1)}%</p>
           </div>
           <div className="card p-5 border-l-4" style={{ borderColor: (result.tampering_score || 0) > 0.60 ? 'var(--color-danger)' : (result.tampering_score || 0) < 0.30 ? 'var(--color-success)' : 'var(--color-warning)' }}>
             <h4 className="text-[0.65rem] font-bold uppercase tracking-wider text-[var(--color-text-muted)] mb-1">Eixo de Integridade</h4>
             <p className="text-lg font-bold">{result.classificacao_integridade || 'Indefinida'}</p>
+            <p className="text-sm text-[var(--color-text-muted)] mt-1">Score: {(result.tampering_score * 100).toFixed(1)}%</p>
           </div>
         </motion.div>
       )}
@@ -415,7 +496,7 @@ export function ResultCard({ result, previewUrl }: ResultCardProps) {
               <div className="rounded-xl border p-4" style={{ borderColor: 'var(--color-border-subtle)', background: 'rgba(255,255,255,0.02)' }}>
                 <p className="text-[0.62rem] font-bold uppercase tracking-[0.22em] text-[var(--color-text-muted)] mb-1">ELA Origem / Edição</p>
                 <p className="text-sm font-mono text-[var(--color-text-primary)]">
-                  {Number(result.ela_origin || 0).toFixed(2)} / {Number(result.ela_tampering || 0).toFixed(2)}
+                  {(result.ela_origin * 100).toFixed(1)}% / {(result.ela_tampering * 100).toFixed(1)}%
                 </p>
               </div>
             )}
@@ -423,7 +504,7 @@ export function ResultCard({ result, previewUrl }: ResultCardProps) {
               <div className="rounded-xl border p-4" style={{ borderColor: 'var(--color-border-subtle)', background: 'rgba(255,255,255,0.02)' }}>
                 <p className="text-[0.62rem] font-bold uppercase tracking-[0.22em] text-[var(--color-text-muted)] mb-1">FFT Origem / Edição</p>
                 <p className="text-sm font-mono text-[var(--color-text-primary)]">
-                  {Number(result.fft_origin || 0).toFixed(2)} / {Number(result.fft_tampering || 0).toFixed(2)}
+                  {(result.fft_origin * 100).toFixed(1)}% / {(result.fft_tampering * 100).toFixed(1)}%
                 </p>
               </div>
             )}
@@ -431,7 +512,7 @@ export function ResultCard({ result, previewUrl }: ResultCardProps) {
               <div className="rounded-xl border p-4" style={{ borderColor: 'var(--color-border-subtle)', background: 'rgba(255,255,255,0.02)' }}>
                 <p className="text-[0.62rem] font-bold uppercase tracking-[0.22em] text-[var(--color-text-muted)] mb-1">Export Prior</p>
                 <p className="text-sm font-mono text-[var(--color-text-primary)]">
-                  {Number(result.export_like_score || 0).toFixed(2)}
+                  {(result.export_like_score * 100).toFixed(0)}%
                 </p>
               </div>
             )}
