@@ -188,3 +188,14 @@ class AnalysisResponse(BaseModel):
         None,
         description="Assinatura de IA detectada (Gemini, DALL-E, Midjourney, etc.)",
     )
+
+    # Sprint 14: Deepfake Detection
+    deepfake_score: Optional[float] = Field(
+        None, description="Score de probabilidade de deepfake (face swap)"
+    )
+    deepfake_signals: Optional[list] = Field(
+        None, description="Lista de sinais específicos de manipulação facial"
+    )
+    deepfake_face_detected: Optional[bool] = Field(
+        None, description="Indica se uma face foi detectada para análise"
+    )
