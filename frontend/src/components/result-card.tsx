@@ -151,7 +151,7 @@ export function ResultCard({ result, previewUrl }: ResultCardProps) {
 
   const tabs = [
     { id: 'original', label: 'Original', src: previewUrl || result.thumbnail || '', color: 'var(--color-text-primary)' },
-    { id: 'ela', label: 'Espectro ELA', src: result.ela_heatmap || '', color: 'var(--color-warning)' },
+    { id: 'ela', label: 'Espectro ELA', src: result.ela_heatmap_full || '', color: 'var(--color-warning)' },
     { id: 'prnu', label: 'Ruído PRNU', src: result.prnu_heatmap || '', color: 'var(--color-accent)' }
   ].filter(tab => tab.src) as { id: 'original' | 'ela' | 'prnu', label: string, src: string, color: string }[]
 

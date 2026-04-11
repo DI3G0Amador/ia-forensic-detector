@@ -198,10 +198,14 @@ async def analyze_endpoint(
             )
 
         classificacao_origem = result.get("classificacao_origem")
+        combined_verdict = result.get("combined_verdict", "")
         absolute_trigger = result.get("absolute_trigger")
 
+        # Charge credits only for IA origin (Matrix 2D primary message)
+        # Don't charge for "Foto Real" or "Origem Incerta"
         is_ia = (
-            classificacao_origem == "Conteúdo Sintético (IA)"
+            combined_verdict.startswith("Origem IA")
+            or classificacao_origem == "Conteúdo Sintético (IA)"
             or classification == "IA Detectada"
             or classification == "IA com Edição"
             or absolute_trigger == "anatomy"
