@@ -240,12 +240,7 @@ export function ResultCard({ result, previewUrl }: ResultCardProps) {
     })
   }
 
-  metrics.push({
-    label: 'Dimensões',
-    value: result.received_size,
-    icon: Maximize,
-    tooltip: 'Tamanho original da imagem em pixels.',
-  })
+  // metrics.push({ label: 'Dimensões', value: result.received_size, ... }) - Removido por solicitação do usuário
 
   const tabs = [
     { id: 'original', label: 'Original', src: previewUrl || result.thumbnail || '', color: 'var(--color-text-primary)' },
@@ -330,14 +325,20 @@ export function ResultCard({ result, previewUrl }: ResultCardProps) {
                     />
                   </AnimatePresence>
                 </div>
-                <div className="p-3 bg-[var(--color-bg-secondary)] border-t border-[var(--color-border-subtle)]">
-                  <div className="flex flex-wrap gap-2">
+                </div>
+                <div className="p-4 bg-[rgba(10,10,10,0.6)] backdrop-blur-sm border-t border-white/5">
+                  <div className="flex flex-wrap gap-2 justify-center">
                     {tabs.map(tab => (
                       <button
                         key={tab.id}
                         onClick={() => setActiveTab(tab.id)}
-                        className={`flex-1 py-2 text-[0.6rem] font-bold uppercase tracking-wider rounded-md border transition-all ${activeTab === tab.id ? 'opacity-100' : 'opacity-40 grayscale hover:opacity-100 hover:grayscale-0'}`}
-                        style={{ color: tab.color, borderColor: activeTab === tab.id ? tab.color : 'transparent', background: activeTab === tab.id ? `${tab.color}15` : 'transparent' }}
+                        className={`px-4 py-2 text-[0.6rem] font-bold uppercase tracking-widest rounded-lg border transition-all duration-300 ${activeTab === tab.id ? 'opacity-100' : 'opacity-40 grayscale hover:opacity-100 hover:grayscale-0'}`}
+                        style={{ 
+                          color: tab.color, 
+                          borderColor: activeTab === tab.id ? tab.color : 'rgba(255,255,255,0.05)', 
+                          background: activeTab === tab.id ? `${tab.color}15` : 'rgba(255,255,255,0.02)',
+                          boxShadow: activeTab === tab.id ? `0 0 15px ${tab.color}20` : 'none'
+                        }}
                       >
                         {tab.label}
                       </button>
@@ -364,8 +365,8 @@ export function ResultCard({ result, previewUrl }: ResultCardProps) {
                     </div>
                     <span className="text-[0.65rem] font-bold uppercase tracking-wider text-[var(--color-text-muted)] line-clamp-1">{m.label}</span>
                   </div>
-                  <p className="text-lg font-bold text-[var(--color-text-primary)]">
-                    {m.label === 'Dimensões' || m.label === 'Grades FFT' ? m.value : 'Sinal Detectado'}
+                  <p className="text-xl font-black tracking-tight" style={{ color: m.value.includes('%') ? 'var(--color-text-primary)' : 'var(--color-accent)' }}>
+                    {m.value}
                   </p>
                 </div>
               ))}
