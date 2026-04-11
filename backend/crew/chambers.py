@@ -40,6 +40,8 @@ def run_manipulation_chamber(forensic_data: dict) -> str:
     report += f"- Score de Edição: {ela_tamper:.2f}\n"
     if ela_tamper > 0.60:
         report += "- **ALERTA**: Detectada diferença de qualidade em áreas específicas da imagem. Sugere colagem (Copy-Paste).\n"
+    elif ela_tamper < 0.30:
+        report += "- Sem inconsistências locais relevantes de compressão.\n"
     report += f"- Detalhamento: {ela_result.explanation}\n\n"
 
     # CMFD (Clonagem de pixels)
@@ -103,6 +105,8 @@ def run_signal_chamber(forensic_data: dict) -> str:
     cfa_grad = fft_result.raw_metrics.get("cfa_grad", 0)
     fft_score = fft_result.raw_metrics.get("fft_score", 0)
     fft_lines = fft_result.raw_metrics.get("fft_lines_count", 0)
+    fft_origin = forensic_data.get("fft_origin", fft_score)
+    fft_tampering = forensic_data.get("fft_tampering", 0.0)
 
     report += "### PRNU (Photo-Response Non-Uniformity)\n"
     if prnu_var > 4.5:
@@ -128,8 +132,7 @@ def run_signal_chamber(forensic_data: dict) -> str:
 
     report += "### FFT (Transformada de Fourier - Grades de IA)\n"
     report += "Detecta 'grades' invisíveis deixadas por redes neurais generativas.\n"
-    
-    fft_origin = forensic_data.get("fft_origin", 0.0)
+
     if fft_lines > 8 or fft_origin > 0.60:
         report += f"- **ANOMALIA GEOMÉTRICA**: Detectada grade sintética (Origin Score: {fft_origin:.2f}).\n"
         report += "- Isso prova que a imagem foi 'montada' por um algoritmo, não capturada por uma lente.\n"
@@ -137,14 +140,21 @@ def run_signal_chamber(forensic_data: dict) -> str:
         report += f"- Detectados sinais leves de estruturação matemática ({fft_lines} linhas).\n"
     else:
         report += "- Espectro limpo: Ausência de grades matemáticas de IA.\n"
-    
+
+    if fft_tampering > 0.60:
+        report += f"- Também há anomalias espectrais de edição/redimensionamento (FFT Tampering: {fft_tampering:.2f}).\n"
+
     # ELA como sinal de Origem (Misto)
-    ela_origin = forensic_data.get("ela_origin", 0.0)
+    ela_origin = forensic_data.get("ela_origin", forensic_data.get("ela_score", 0.0))
     report += "\n### ELA (Contexto de Origem IA)\n"
     if ela_origin > 0.70:
         report += f"- **ALERTA**: Assinatura de compressão uniforme típica de IA ({ela_origin:.2f}).\n"
+    elif ela_origin < 0.30:
+        report += (
+            f"- Ruído de compressão coerente com sensor físico ({ela_origin:.2f}).\n"
+        )
     else:
-        report += f"- Ruído de compressão coerente com sensor físico ({ela_origin:.2f}).\n"
+        report += f"- Compressão em zona intermediária; sozinha não prova câmera nem IA ({ela_origin:.2f}).\n"
 
     report += f"- Interpretação: {fft_result.explanation}\n\n"
 
@@ -195,7 +205,7 @@ def run_semantic_chamber(forensic_data: dict) -> str:
     elif ml_score > 0.20:
         report += f"- Score IA: {ml_score:.2%} - Resultado ambíguo\n"
     else:
-        report += f"- Score IA: {ml_score:.2%} - Provavelmente real\n"
+        report += f"- Score IA: {ml_score:.2%} - Sem evidência neural forte de IA, mas isso não prova câmera real\n"
     report += f"- Confiança: {vit_result.confidence}%\n"
     report += f"- Interpretação: {vit_result.explanation}\n\n"
 

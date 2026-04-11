@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { motion, type Variants, AnimatePresence } from 'framer-motion'
 import type { AnalysisResponse } from '@/types/analysis'
-import { ShieldAlert, ShieldCheck, HelpCircle, Zap, Activity, BarChart3, Maximize, Info, Scissors, FileDown, Lock, Fingerprint, ScanEye, Layers, Target, Waves, MoveUpRight } from 'lucide-react'
+import { ShieldAlert, ShieldCheck, HelpCircle, Zap, Activity, BarChart3, Maximize, Scissors, FileDown, ScanEye, Waves, MoveUpRight, Radar, ShieldOff, Crop, Sparkles } from 'lucide-react'
 import { DownloadModal } from './download-modal'
 
 interface ResultCardProps {
@@ -46,15 +46,6 @@ function getClassificationStyle(classification: string, absoluteTrigger?: string
   return { badge: 'badge-incerto', color: 'var(--color-warning)', icon: HelpCircle, label: classification || 'Incerto' }
 }
 
-function Tooltip({ text }: { text: string }) {
-  return (
-    <span className="tooltip-wrapper ml-1">
-      <Info className="w-3.5 h-3.5" style={{ color: 'var(--color-text-muted)' }} />
-      <span className="tooltip-content">{text}</span>
-    </span>
-  )
-}
-
 const containerVariants: Variants = {
   hidden: { opacity: 0 },
   visible: {
@@ -74,11 +65,6 @@ export function ResultCard({ result, previewUrl }: ResultCardProps) {
   
   const style = getClassificationStyle(result.classification, result.absolute_trigger)
   const Icon = style.icon
-  const percentage = result.ia_probability_percent
-
-  const radius = 70
-  const circumference = 2 * Math.PI * radius
-  const progress = (percentage / 100) * circumference
 
   const metrics = [
     {
@@ -144,8 +130,13 @@ export function ResultCard({ result, previewUrl }: ResultCardProps) {
   const tabs = [
     { id: 'original', label: 'Original', src: previewUrl || result.thumbnail || '', color: 'var(--color-text-primary)' },
     { id: 'ela', label: 'Espectro ELA', src: result.ela_heatmap || '', color: 'var(--color-warning)' },
+    { id: 'fft', label: 'Espectro FFT', src: result.fft_heatmap || '', color: 'var(--color-danger)' },
     { id: 'prnu', label: 'Ruído PRNU', src: result.prnu_heatmap || '', color: 'var(--color-accent)' }
-  ].filter(tab => tab.src) as { id: 'original' | 'ela' | 'prnu', label: string, src: string, color: string }[]
+  ].filter(tab => tab.src) as { id: 'original' | 'ela' | 'fft' | 'prnu', label: string, src: string, color: string }[]
+
+  const dominantSignals = result.dominant_signals || []
+  const suppressedSignals = result.suppressed_signals || []
+  const hasDecisionSignals = dominantSignals.length > 0 || suppressedSignals.length > 0
 
   const cleanDescription = result.classification_text.replace(/^Probabilidade de IA: [\d.]+% - /i, '')
 
@@ -227,6 +218,88 @@ export function ResultCard({ result, previewUrl }: ResultCardProps) {
         </motion.div>
       )}
 
+      {/* Sinais de decisão do motor */}
+      {hasDecisionSignals && (
+        <motion.div variants={itemVariants} className="grid grid-cols-1 xl:grid-cols-[1.2fr_0.8fr] gap-4">
+          <div className="card p-5 border border-[var(--color-danger)]/25 bg-[linear-gradient(135deg,rgba(145,28,28,0.14),rgba(20,20,20,0.82))]">
+            <div className="flex items-center gap-2 mb-3">
+              <Radar className="w-4 h-4 text-[var(--color-danger)]" />
+              <h4 className="text-[0.72rem] font-bold uppercase tracking-[0.22em] text-[var(--color-text-muted)]">Sinais Dominantes</h4>
+            </div>
+            {dominantSignals.length > 0 ? (
+              <div className="flex flex-wrap gap-2">
+                {dominantSignals.map((signal) => (
+                  <span
+                    key={signal}
+                    className="px-3 py-2 rounded-full text-[0.68rem] font-semibold border"
+                    style={{
+                      background: 'rgba(239,68,68,0.10)',
+                      borderColor: 'rgba(239,68,68,0.25)',
+                      color: 'var(--color-danger)',
+                    }}
+                  >
+                    {signal.replaceAll('_', ' ')}
+                  </span>
+                ))}
+              </div>
+            ) : (
+              <p className="text-sm text-[var(--color-text-muted)]">Nenhum sinal dominante destacado pelo motor.</p>
+            )}
+          </div>
+
+          <div className="card p-5 border border-[var(--color-warning)]/20 bg-[linear-gradient(135deg,rgba(120,90,20,0.10),rgba(14,14,14,0.82))]">
+            <div className="flex items-center gap-2 mb-3">
+              <ShieldOff className="w-4 h-4 text-[var(--color-warning)]" />
+              <h4 className="text-[0.72rem] font-bold uppercase tracking-[0.22em] text-[var(--color-text-muted)]">Sinais Suprimidos</h4>
+            </div>
+            {suppressedSignals.length > 0 ? (
+              <div className="flex flex-wrap gap-2">
+                {suppressedSignals.map((signal) => (
+                  <span
+                    key={signal}
+                    className="px-3 py-2 rounded-full text-[0.68rem] font-semibold border"
+                    style={{
+                      background: 'rgba(245,158,11,0.10)',
+                      borderColor: 'rgba(245,158,11,0.22)',
+                      color: 'var(--color-warning)',
+                    }}
+                  >
+                    {signal.replaceAll('_', ' ')}
+                  </span>
+                ))}
+              </div>
+            ) : (
+              <p className="text-sm text-[var(--color-text-muted)]">Nenhum sinal precisou ser anulado nesta análise.</p>
+            )}
+          </div>
+        </motion.div>
+      )}
+
+      {/* Contexto especial de screenshot / ROI */}
+      {(result.is_screenshot || result.screenshot_roi_applied) && (
+        <motion.div variants={itemVariants} className="card p-5 border border-[var(--color-accent)]/25 bg-[linear-gradient(135deg,rgba(38,92,122,0.12),rgba(10,14,18,0.88))]">
+          <div className="flex flex-wrap items-start gap-3 justify-between">
+            <div>
+              <div className="flex items-center gap-2 mb-2">
+                <Crop className="w-4 h-4 text-[var(--color-accent)]" />
+                <h4 className="text-[0.72rem] font-bold uppercase tracking-[0.22em] text-[var(--color-text-muted)]">Contexto de Evidência</h4>
+              </div>
+              {result.is_screenshot && (
+                <p className="text-sm text-[var(--color-text-secondary)] leading-relaxed">
+                  A imagem foi tratada como captura de tela. O motor reduziu a confiança de sinais físicos degradados e priorizou os sinais robustos ao contexto.
+                </p>
+              )}
+            </div>
+            {result.screenshot_roi_applied && (
+              <div className="shrink-0 px-3 py-2 rounded-full border text-[0.68rem] font-semibold"
+                style={{ background: 'rgba(0,180,255,0.10)', borderColor: 'rgba(0,180,255,0.25)', color: 'var(--color-accent)' }}>
+                ROI aplicado: {result.screenshot_roi_reason || 'crop inteligente'}
+              </div>
+            )}
+          </div>
+        </motion.div>
+      )}
+
       {/* Visualizador de Espectro (Fase 5) */}
       {tabs.length > 1 && (
         <motion.div variants={itemVariants} className="card p-0 overflow-hidden border-2 border-accent-glow">
@@ -285,6 +358,35 @@ export function ResultCard({ result, previewUrl }: ResultCardProps) {
             </div>
           ))}
         </div>
+
+        {(result.ela_origin !== undefined || result.fft_origin !== undefined || result.export_like_score !== undefined) && (
+          <div className="mt-5 grid grid-cols-1 md:grid-cols-3 gap-3">
+            {result.ela_origin !== undefined && (
+              <div className="rounded-xl border p-4" style={{ borderColor: 'var(--color-border-subtle)', background: 'rgba(255,255,255,0.02)' }}>
+                <p className="text-[0.62rem] font-bold uppercase tracking-[0.22em] text-[var(--color-text-muted)] mb-1">ELA Origem / Edição</p>
+                <p className="text-sm font-mono text-[var(--color-text-primary)]">
+                  {Number(result.ela_origin || 0).toFixed(2)} / {Number(result.ela_tampering || 0).toFixed(2)}
+                </p>
+              </div>
+            )}
+            {result.fft_origin !== undefined && (
+              <div className="rounded-xl border p-4" style={{ borderColor: 'var(--color-border-subtle)', background: 'rgba(255,255,255,0.02)' }}>
+                <p className="text-[0.62rem] font-bold uppercase tracking-[0.22em] text-[var(--color-text-muted)] mb-1">FFT Origem / Edição</p>
+                <p className="text-sm font-mono text-[var(--color-text-primary)]">
+                  {Number(result.fft_origin || 0).toFixed(2)} / {Number(result.fft_tampering || 0).toFixed(2)}
+                </p>
+              </div>
+            )}
+            {result.export_like_score !== undefined && result.export_like_score !== null && (
+              <div className="rounded-xl border p-4" style={{ borderColor: 'var(--color-border-subtle)', background: 'rgba(255,255,255,0.02)' }}>
+                <p className="text-[0.62rem] font-bold uppercase tracking-[0.22em] text-[var(--color-text-muted)] mb-1">Export Prior</p>
+                <p className="text-sm font-mono text-[var(--color-text-primary)]">
+                  {Number(result.export_like_score || 0).toFixed(2)}
+                </p>
+              </div>
+            )}
+          </div>
+        )}
       </motion.div>
 
       {/* Laudo do Supervisor */}
@@ -296,6 +398,15 @@ export function ResultCard({ result, previewUrl }: ResultCardProps) {
           <p className="text-sm leading-relaxed text-[var(--color-text-secondary)]">{result.supervisor_explanation}</p>
           {result.supervisor_confidence && (
             <p className="text-[0.6rem] mt-3 font-mono text-[var(--color-text-muted)] text-right">Confiança do Laudo: {result.supervisor_confidence}%</p>
+          )}
+          {result.supervisor_justification && (
+            <div className="mt-4 pt-4 border-t border-[var(--color-border-subtle)]">
+              <div className="flex items-center gap-2 mb-2">
+                <Sparkles className="w-4 h-4 text-[var(--color-accent)]" />
+                <p className="text-[0.62rem] font-bold uppercase tracking-[0.22em] text-[var(--color-text-muted)]">Justificativa Técnica</p>
+              </div>
+              <p className="text-sm text-[var(--color-text-secondary)] leading-relaxed">{result.supervisor_justification}</p>
+            </div>
           )}
         </motion.div>
       )}

@@ -23,6 +23,7 @@ export interface AnalysisResponse {
   screenshot_reason?: string | null
 
   // Visuais
+  ela_heatmap?: string | null
   ela_heatmap_full: string | null // Data URI base64 pronto para tag <img>
   thumbnail: string | null // Miniatura leve (~3KB) para exibição no histórico
 
@@ -30,6 +31,12 @@ export interface AnalysisResponse {
   fft_heatmap?: string | null
   fft_lines_count?: number
   prnu_heatmap?: string | null
+  fft_origin?: number | null
+  fft_tampering?: number | null
+
+  // ELA dual-context
+  ela_origin?: number | null
+  ela_tampering?: number | null
 
   // CrewAI / Sistema Multi-Agentes
   supervisor_explanation?: string | null
@@ -57,6 +64,11 @@ export interface AnalysisResponse {
   laplace_var?: number | null
   laplace_anomaly_score?: number | null
   rotation_stress_score?: number | null
+  export_like_score?: number | null
+
+  // Screenshot intelligence / ROI
+  screenshot_roi_applied?: boolean
+  screenshot_roi_reason?: string | null
 
   // Freemium
   upsell_message: string

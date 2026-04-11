@@ -30,7 +30,7 @@ def run_noise_fft_analysis(
     if precomputed and "prnu_var" in precomputed:
         prnu_var = precomputed["prnu_var"]
         cfa_grad = precomputed.get("cfa_grad", 0.0)
-        
+
         # Dual-Context FFT (SPRINT 12)
         fft_origin = precomputed.get("fft_origin", precomputed.get("fft_score", 0.0))
         fft_tampering = precomputed.get("fft_tampering", 0.0)
@@ -53,17 +53,6 @@ def run_noise_fft_analysis(
             ia_signals += 1
         else:
             real_signals += 1
-
-        if fft_origin > 0.5 or fft_lines > 5:
-            ia_signals += 1
-
-        total_signals = ia_signals + real_signals
-        if total_signals > 0:
-            score = ia_signals / total_signals
-        else:
-            score = 0.5
-
-        confidence = min(95, 50 + abs(ia_signals - real_signals) * 15)
 
         details = []
         if prnu_is_ia:
@@ -93,11 +82,19 @@ def run_noise_fft_analysis(
             details.append(
                 f"detectadas {fft_lines} linhas de interferência espectral sugerindo grades de IA (fft_origin={fft_origin:.2f})"
             )
-        
+
         if fft_tampering > 0.60:
             details.append(
                 f"anomalias de energia espectral sugerindo cortes ou redimensionamento brusco (fft_edit={fft_tampering:.2f})"
             )
+
+        total_signals = ia_signals + real_signals
+        if total_signals > 0:
+            score = ia_signals / total_signals
+        else:
+            score = 0.5
+
+        confidence = min(95, 50 + abs(ia_signals - real_signals) * 15)
 
         if score > 0.55:
             lead = "A análise física da imagem apresenta indícios de geração por IA"
@@ -117,6 +114,8 @@ def run_noise_fft_analysis(
                 "prnu_var": round(prnu_var, 4),
                 "cfa_grad": round(cfa_grad, 2),
                 "fft_score": round(fft_origin, 4),
+                "fft_origin": round(fft_origin, 4),
+                "fft_tampering": round(fft_tampering, 4),
                 "fft_lines_count": fft_lines,
                 "from_precomputed": True,
             },

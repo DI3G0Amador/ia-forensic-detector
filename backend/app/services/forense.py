@@ -12,7 +12,7 @@ from .fusion_engine import FusionEngine, ForensicMetrics
 from tools.cmfd_tool import analyze_cloning_cmfd
 from tools.biometria_tool import analyze_anatomy
 from tools.metadata_tool import run_metadata_analysis
-from tools.screenshot_tool import analyze_screenshot
+from tools.screenshot_tool import analyze_screenshot, extract_screenshot_focus_region
 from tools.laplace_tool import analyze_laplace_variance
 from tools.rotation_tool import analyze_rotation_stress
 
@@ -36,10 +36,10 @@ def simple_ela(img: Image.Image, target_quality: int = 95) -> dict:
 
         diff = ImageChops.difference(img_rgb, img_compressed)
         diff_array = np.array(diff).astype(float)
-        
+
         # Métrica 1: Média Global (Intensidade da falha de compressão)
         ela_global_avg = float(np.mean(diff_array))
-        
+
         # Métrica 2: Desvio Padrão Local (Inconsistência de edição)
         ela_local_std = float(np.std(diff_array))
 
@@ -47,7 +47,7 @@ def simple_ela(img: Image.Image, target_quality: int = 95) -> dict:
         # Quanto menor a qualidade alvo, maior o erro natural, então subimos o divisor
         divisor = 15.0 * (target_quality / 95.0)
         origin_score = min(1.0, ela_global_avg / max(1.0, divisor))
-        
+
         tampering_score = min(1.0, (ela_local_std / (ela_global_avg + 1e-5)) * 0.5)
 
         # Visual (Heatmap)
@@ -66,7 +66,7 @@ def simple_ela(img: Image.Image, target_quality: int = 95) -> dict:
             "origin_score": round(origin_score, 4),
             "tampering_score": round(tampering_score, 4),
             "ela_heatmap": f"data:image/jpeg;base64,{ela_base64}",
-            "ela_raw_avg": ela_global_avg
+            "ela_raw_avg": ela_global_avg,
         }
     except Exception:
         return {"origin_score": 0.0, "tampering_score": 0.0, "ela_heatmap": ""}
@@ -101,6 +101,25 @@ def extract_metadata_flags(img: Image.Image) -> tuple[bool, bool]:
     return has_camera_exif, has_ai_signature
 
 
+def compute_export_like_score(
+    img: Image.Image, has_camera_exif: bool, is_screenshot: bool
+) -> float:
+    """Prior fraco para canvas com perfil típico de export sintético."""
+    try:
+        width, height = img.size
+        img_format = (img.format or "").lower()
+
+        if img_format != "png" or has_camera_exif or is_screenshot:
+            return 0.0
+
+        if max(width, height) < 1536:
+            return 0.0
+
+        return 1.0 if width % 64 == 0 and height % 64 == 0 else 0.0
+    except Exception:
+        return 0.0
+
+
 def analyze_cfa_artifacts(img_array_or_gray: np.ndarray) -> float:
     """Verifica a consistência da matriz do Filtro de Cor Bayer interpolado."""
     if img_array_or_gray.ndim == 3:
@@ -124,7 +143,9 @@ def analyze_fft_dual(gray_img: np.ndarray) -> dict:
         )
 
         _, thresh = cv2.threshold(magnitude_normalized, 180, 255, cv2.THRESH_BINARY)
-        lines = cv2.HoughLinesP(thresh, 1, np.pi/180, 50, minLineLength=30, maxLineGap=5)
+        lines = cv2.HoughLinesP(
+            thresh, 1, np.pi / 180, 50, minLineLength=30, maxLineGap=5
+        )
         lines_detected = len(lines) if lines is not None else 0
         origin_fft_score = min(1.0, lines_detected / 15.0)
 
@@ -137,7 +158,9 @@ def analyze_fft_dual(gray_img: np.ndarray) -> dict:
                 x1, y1, x2, y2 = line[0]
                 cv2.line(visual_fft, (x1, y1), (x2, y2), (0, 0, 255), 2)
 
-        _, buffer = cv2.imencode(".jpg", visual_fft, [int(cv2.IMWRITE_JPEG_QUALITY), 80])
+        _, buffer = cv2.imencode(
+            ".jpg", visual_fft, [int(cv2.IMWRITE_JPEG_QUALITY), 80]
+        )
         fft_base64 = base64.b64encode(buffer).decode("utf-8")
 
         return {
@@ -147,7 +170,11 @@ def analyze_fft_dual(gray_img: np.ndarray) -> dict:
             "fft_heatmap_base64": f"data:image/jpeg;base64,{fft_base64}",
         }
     except Exception:
-        return {"origin_fft_score": 0.0, "tampering_fft_score": 0.0, "fft_heatmap_base64": ""}
+        return {
+            "origin_fft_score": 0.0,
+            "tampering_fft_score": 0.0,
+            "fft_heatmap_base64": "",
+        }
 
 
 def analyze_prnu_variance(gray_img: np.ndarray) -> dict:
@@ -161,7 +188,9 @@ def analyze_prnu_variance(gray_img: np.ndarray) -> dict:
 
         noise_amplified = np.clip(np.abs(noise_residual) * 10, 0, 255).astype(np.uint8)
         noise_heatmap = cv2.applyColorMap(noise_amplified, cv2.COLORMAP_VIRIDIS)
-        _, buffer = cv2.imencode(".jpg", noise_heatmap, [int(cv2.IMWRITE_JPEG_QUALITY), 80])
+        _, buffer = cv2.imencode(
+            ".jpg", noise_heatmap, [int(cv2.IMWRITE_JPEG_QUALITY), 80]
+        )
         prnu_base64 = base64.b64encode(buffer).decode("utf-8")
 
         return {
@@ -187,27 +216,38 @@ def analyze_image(image_data: bytes | str, allow_screenshot: bool = False) -> di
 
         # 2. Classificação de Contexto (FASE 1)
         context = ContextClassifier.classify(img)
-        
+
         # Se for print ou imagem altamente degradada, pedimos confirmação
-        should_confirm = (context.is_screenshot or context.is_high_compression)
-        
+        should_confirm = context.is_screenshot or context.is_high_compression
+
         if should_confirm and not allow_screenshot:
-            reason = "Captura de Tela detectada" if context.is_screenshot else "Alta compressão detectada (WhatsApp/Social)"
+            reason = (
+                "Captura de Tela detectada"
+                if context.is_screenshot
+                else "Alta compressão detectada (WhatsApp/Social)"
+            )
             return {
-                "fake_score": 0.0, "classification": "Incerto",
+                "fake_score": 0.0,
+                "classification": "Incerto",
                 "message": f"Pre-Check: {reason}",
                 "screenshot_reason": f"Esta imagem apresenta sinais de {reason.lower()}. Isso remove evidências físicas e pode afetar a precisão.",
-                "is_screenshot": context.is_screenshot, 
+                "is_screenshot": context.is_screenshot,
                 "is_high_compression": context.is_high_compression,
-                "requires_confirmation": True
+                "requires_confirmation": True,
             }
 
         has_camera_exif, has_ai_signature = extract_metadata_flags(img)
+        export_like_score = compute_export_like_score(
+            img, has_camera_exif=has_camera_exif, is_screenshot=context.is_screenshot
+        )
         if has_ai_signature:
             return {
-                "fake_score": 0.99, "classification": "IA Detectada",
+                "fake_score": 0.99,
+                "classification": "IA Detectada",
                 "message": "Assinatura de IA encontrada nos metadados.",
-                "is_screenshot": False, "source_score": 0.99, "tampering_score": 0.0
+                "is_screenshot": False,
+                "source_score": 0.99,
+                "tampering_score": 0.0,
             }
 
         # 3. Análises Paralelas
@@ -215,23 +255,41 @@ def analyze_image(image_data: bytes | str, allow_screenshot: bool = False) -> di
         if max(width, height) > MAX_IMAGE_DIMENSION:
             left = (width - MAX_IMAGE_DIMENSION) / 2
             top = (height - MAX_IMAGE_DIMENSION) / 2
-            img_for_physics = img.crop((left, top, left + MAX_IMAGE_DIMENSION, top + MAX_IMAGE_DIMENSION))
+            img_for_physics = img.crop(
+                (left, top, left + MAX_IMAGE_DIMENSION, top + MAX_IMAGE_DIMENSION)
+            )
+
+        # Em screenshots, tentamos focar na região da foto para evitar ruído de UI
+        # (ícones, barras e textos repetitivos geram falso positivo em CMFD).
+        img_for_tampering = img_for_physics
+        roi_meta = {
+            "applied": False,
+            "reason": "not_screenshot",
+            "bbox": (0, 0, width, height),
+        }
+        if context.is_screenshot:
+            roi_img, roi_info = extract_screenshot_focus_region(img_for_physics)
+            img_for_tampering = roi_img
+            roi_meta = roi_info
 
         img_array = np.array(img_for_physics.convert("RGB"))
         gray = np.mean(img_array, axis=2).astype(float)
+        tamper_array = np.array(img_for_tampering.convert("RGB"))
+        gray_tampering = np.mean(tamper_array, axis=2).astype(float)
 
         from concurrent.futures import ThreadPoolExecutor
+
         with ThreadPoolExecutor(max_workers=6) as ex:
             f_ml = ex.submit(predict_image_ai, img)
             f_ela = ex.submit(simple_ela, img, context.estimated_quality)
             f_cfa = ex.submit(analyze_cfa_artifacts, gray)
-            f_cmfd = ex.submit(analyze_cloning_cmfd, img)
+            f_cmfd = ex.submit(analyze_cloning_cmfd, img_for_tampering)
             f_anatomy = ex.submit(analyze_anatomy, img)
             f_meta = ex.submit(run_metadata_analysis, img)
             f_fft = ex.submit(analyze_fft_dual, gray)
             f_prnu = ex.submit(analyze_prnu_variance, gray)
             f_laplace = ex.submit(analyze_laplace_variance, gray)
-            f_rotation = ex.submit(analyze_rotation_stress, gray)
+            f_rotation = ex.submit(analyze_rotation_stress, gray_tampering)
 
             ml_score, is_ml_loaded = f_ml.result()
             ela_data = f_ela.result()
@@ -257,9 +315,10 @@ def analyze_image(image_data: bytes | str, allow_screenshot: bool = False) -> di
             iris_error=ant_rep.raw_metrics.get("worst_iris_circularity_error_pct", 0),
             laplace_anomaly=lap_data["laplace_anomaly_score"],
             rotation_stress=rot_data["rotation_stress_score"],
-            has_immunity_seal=meta_rep.raw_metrics.get("has_immunity_seal", False)
+            export_like_score=export_like_score,
+            has_immunity_seal=meta_rep.raw_metrics.get("has_immunity_seal", False),
         )
-        
+
         res = FusionEngine.evaluate(metrics, context)
 
         return {
@@ -271,11 +330,17 @@ def analyze_image(image_data: bytes | str, allow_screenshot: bool = False) -> di
             "classification": res.classification,
             "absolute_trigger": res.absolute_trigger,
             "is_screenshot": context.is_screenshot,
+            "screenshot_roi_applied": roi_meta.get("applied", False),
+            "screenshot_roi_reason": roi_meta.get("reason", ""),
             "ela_heatmap": ela_data["ela_heatmap"],
-            "ela_heatmap_full": ela_data["ela_heatmap"], # Alias para o front
+            "ela_heatmap_full": ela_data["ela_heatmap"],  # Alias para o front
             "ela_score": ela_data["origin_score"],
+            "ela_origin": ela_data["origin_score"],
+            "ela_tampering": ela_data["tampering_score"],
             "fft_heatmap": fft_data["fft_heatmap_base64"],
             "fft_lines_count": fft_data.get("fft_lines_count", 0),
+            "fft_origin": fft_data["origin_fft_score"],
+            "fft_tampering": fft_data["tampering_fft_score"],
             "prnu_heatmap": prnu_data["prnu_heatmap_base64"],
             "source_score": res.source_score,
             "classificacao_origem": res.classificacao_origem,
@@ -286,11 +351,13 @@ def analyze_image(image_data: bytes | str, allow_screenshot: bool = False) -> di
             "laplace_var": lap_data["laplace_var"],
             "laplace_anomaly_score": lap_data["laplace_anomaly_score"],
             "rotation_stress_score": rot_data["rotation_stress_score"],
+            "export_like_score": export_like_score,
             "cmfd_features": int(metrics.cmfd_features),
             "anatomy_score": round(ant_rep.score, 4),
-            "supervisor_explanation": "Análise forense com Fusão de Sensores Adaptativa. Pesos ajustados dinamicamente para o contexto da imagem."
+            "supervisor_explanation": "Análise forense com Fusão de Sensores Adaptativa. Pesos ajustados dinamicamente para o contexto da imagem.",
         }
     except Exception as e:
         import traceback
+
         print(traceback.format_exc())
         raise ValueError(f"Erro no processamento forense: {str(e)}") from e

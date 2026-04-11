@@ -120,6 +120,8 @@ Decisão OFICIAL: {forced_decision}
 Fake Score: {forced_score}
 ELA: {forensic_data.get("ela_score", "?")} | ML(ViT): {forensic_data.get("ml_score", "?")}
 PRNU: {forensic_data.get("prnu_var", "?")} | CFA: {forensic_data.get("cfa_grad", "?")}
+ELA Origem: {forensic_data.get("ela_origin", "?")} | ELA Edição: {forensic_data.get("ela_tampering", "?")}
+FFT Origem: {forensic_data.get("fft_origin", "?")} | FFT Edição: {forensic_data.get("fft_tampering", "?")}
 """
 
     absolute_trigger = forensic_data.get("absolute_trigger")
@@ -135,10 +137,10 @@ PRNU: {forensic_data.get("prnu_var", "?")} | CFA: {forensic_data.get("cfa_grad",
     else:
         tier_context = """SISTEMA DE PESOS DA MATRIZ 2D (TIER 2): A imagem é julgada pelo equilíbrio entre ORIGEM (de onde os pixels vieram) e INTEGRIDADE (o que foi feito com eles).
 PESOS DE IMPORTÂNCIA DO CONJUNTO:
-1. SOBERANIA DA ORIGEM: Se o Ruído Físico (PRNU) ou Padrão CFA indicarem câmera real (scores baixos), a imagem É REAL, mesmo que tenha muita edição. 
-2. PESO DO ViT ML: O modelo de visão serve para confirmar a origem, mas deve ser vetado se a física do sensor for forte.
-3. PESO DA INTEGRIDADE (ELA/Rotation/CMFD): Estes definem se houve FRAUDE (Photoshop), mas NÃO definem se a imagem é IA.
-OBRIGAÇÃO: Você deve reportar a imagem como 'Real' se o Placar de Origem for baixo, mesmo que o ELA seja alto."""
+1. ORIGEM e INTEGRIDADE são eixos diferentes. Edição não prova IA; ausência de edição também não prova câmera real.
+2. PRNU/CFA/FFT/ELA ajudam a medir física e consistência, mas um único sinal favorável a câmera não basta para declarar 'Real' em casos limítrofes.
+3. ViT ML é evidência importante, porém falhas do modelo não devem ser reescritas como prova de autenticidade.
+OBRIGAÇÃO: Se a Matriz 2D indicar ambiguidade ou sinais conflitantes, descreva explicitamente a imagem como limítrofe/inconclusiva em origem técnica, mesmo respeitando o veredito oficial travado pelo motor."""
 
     disqualified_context = ""
     if disqualified_tests:
@@ -155,9 +157,9 @@ OBRIGAÇÃO: Você DEVE citar explicitamente no laudo que estes testes foram ign
             "system",
             """Você é o Perito Chefe de um laboratório forense digital especializado em detectar imagens geradas por Inteligência Artificial.
 
-Sua tarefa é receber os relatórios técnicos das Câmaras de Análise e produzir um LAUDO TRIBUTÁRIO/FORENSE claro, fundamentado e explicável.
+Sua tarefa é receber os relatórios técnicos das Câmaras de Análise e produzir um laudo forense claro, fundamentado e explicável.
 
-REGRA DE OURO: Você deve separar 'ORIGEM' (IA vs Câmera) de 'INTEGRIDADE' (Original vs Editada). Uma foto de câmera real muito editada continua sendo uma foto 'Real' (não IA).
+REGRA DE OURO: Você deve separar 'ORIGEM' (IA vs Câmera) de 'INTEGRIDADE' (Original vs Editada). Uma foto de câmera real muito editada continua sendo uma foto 'Real' (não IA). Da mesma forma, falta de prova de IA não é prova automática de câmera real.
 
 INSTRUÇÕES DO JUIZADO FORENSE:
 {tier_context}
@@ -286,7 +288,8 @@ Responda EXCLUSIVAMENTE em JSON:
     cleaned = raw.strip()
     # Remove caracteres de controle (0-31) que quebram o json.loads
     import re as _re
-    cleaned = _re.sub(r'[\x00-\x1f\x7f-\x9f]', '', cleaned)
+
+    cleaned = _re.sub(r"[\x00-\x1f\x7f-\x9f]", "", cleaned)
 
     start = cleaned.find("{")
     end = cleaned.rfind("}") + 1
