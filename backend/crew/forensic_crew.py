@@ -1,15 +1,11 @@
 """
-forensic_crew.py — Orquestração otimizada do sistema forense (Sprint refatorado).
+forensic_crew.py — Orquestração otimizada do sistema forense.
 
-APÓS REFATORAÇÃO:
-- O forense.py já executa TODOS os cálculos pesados (ELA, PRNU, ML, CMFD, Anatomia)
-- Este arquivo agora apenas FORMATA os resultados usando as câmaras
+APÓS REFATORAÇÃO (Sprint Performance):
+- O forense.py já executa TODOS os cálculos pesados (ELA, PRNU, ML, CMFD)
+- Este arquivo agora APENAS FORMATA os dados existentes (SEM re-execução de tools)
 - Única chamada LLM: o Supervisor que sintetiza o laudo final
-
-Fluxo otimizado:
-1. Recebe forensic_data (dados já calculados pelo forense.py)
-2. Executa câmaras (instantâneo - apenas formatação)
-3. Chama LLM Supervisor uma única vez
+- Fast-Path pula o LLM para casos de alta confiança
 """
 
 import json
@@ -21,15 +17,6 @@ from agents.supervisor_agent import SupervisorVerdict
 from app.core.config import settings
 from app.schemas.agent_reports import AgentReport
 from crew.chambers import format_chambers_for_llm, run_all_chambers
-from tools.ela_tool import run_ela_analysis
-from tools.cmfd_tool import analyze_cloning_cmfd
-from tools.fft_prnu_tool import run_noise_fft_analysis
-from tools.metadata_tool import run_metadata_analysis
-from tools.vit_tool import run_vit_analysis
-from tools.biometria_tool import analyze_anatomy
-from tools.laplace_tool import run_laplace_analysis
-from tools.rotation_tool import run_rotation_analysis
-from tools.statistical_tool import run_statistical_analysis
 
 logger = logging.getLogger(__name__)
 
@@ -38,40 +25,106 @@ def run_forensic_crew(
     forensic_data: dict, image_data: Optional[bytes] = None
 ) -> tuple[SupervisorVerdict, list[dict]]:
     """
-    Orquestração otimizada do pipeline forense.
+    Orquestração ultra-otimizada do pipeline forense (Sprint Performance).
 
-    Agora usando o padrão Bypass: as ferramentas recebem os dados
-    pré-computados do forense.py e apenas formatam a interpretação.
+    NÃO executa mais tools - apenas formata os dados pré-computados do forense.py.
+    Cria AgentReports diretamente do dicionário (sem chamada de funções).
 
     Args:
         forensic_data: Output de analyze_image() do forense.py (já contém todas as métricas)
-        image_data: Bytes da imagem original (não usado anymore - mantido para compatibilidade)
+        image_data: Bytes da imagem (não usado - mantido para compatibilidade)
 
     Returns:
         Tupla (SupervisorVerdict, lista de AgentReports serializados).
     """
-    agent_reports: list[AgentReport] = []
+    # ===== FASE 1: Criar AgentReports leve a partir de dados pré-computados =====
+    # NÃO executa mais as tools - apenas formata os dados existentes
+    logger.info("Criando relatórios a partir de dados pré-computados...")
 
-    # ===== FASE 1: Executar as ferramentas com Bypass (apenas formatação) =====
-    logger.info("Executando ferramentas com bypass (dados pré-computados)...")
+    # Criar AgentReports diretamente do forensic_data (muito mais rápido)
+    from app.schemas.agent_reports import AgentReport
 
-    # Todas as tools recebem img=None e precomputed=forensic_data
-    # Elas pulam o cálculo pesado e apenas formatam a interpretação
-    # Fase 4: Adicionadas Laplace e Rotation
-    # Fase 6 (Sprint 13): Adicionada análise estatística
-    reports = [
-        run_ela_analysis(img=None, precomputed=forensic_data),
-        run_noise_fft_analysis(img=None, precomputed=forensic_data),
-        run_metadata_analysis(img=None, precomputed=forensic_data),
-        run_vit_analysis(img=None, precomputed=forensic_data),
-        analyze_cloning_cmfd(img=None, precomputed=forensic_data),
-        analyze_anatomy(img=None, precomputed=forensic_data),
-        run_laplace_analysis(img=None, precomputed=forensic_data),
-        run_rotation_analysis(img=None, precomputed=forensic_data),
-        run_statistical_analysis(img=None, precomputed=forensic_data),
+    agent_reports = [
+        # ELA Report
+        AgentReport(
+            agent_name="ELA Analyst",
+            score=forensic_data.get("ela_tampering", 0.0),
+            confidence=70,
+            explanation=_format_ela_explanation(forensic_data),
+            raw_metrics={
+                "ela_tampering": forensic_data.get("ela_tampering", 0),
+                "ela_origin": forensic_data.get("ela_origin", 0),
+            },
+        ),
+        # FFT/Noise Report
+        AgentReport(
+            agent_name="FFT/Noise Analyst",
+            score=forensic_data.get("fft_tampering", 0.0),
+            confidence=75,
+            explanation=_format_fft_explanation(forensic_data),
+            raw_metrics={
+                "prnu_var": forensic_data.get("prnu_var", 0),
+                "cfa_grad": forensic_data.get("cfa_grad", 0),
+            },
+        ),
+        # Metadata Report
+        AgentReport(
+            agent_name="Metadata Analyst",
+            score=0.99 if forensic_data.get("known_ai_signature") else 0.0,
+            confidence=95 if forensic_data.get("known_ai_signature") else 30,
+            explanation=_format_metadata_explanation(forensic_data),
+            raw_metrics={"known_ai_signature": forensic_data.get("known_ai_signature")},
+        ),
+        # ML Report
+        AgentReport(
+            agent_name="ML ViT Analyst",
+            score=forensic_data.get("ml_score", 0.0),
+            confidence=80,
+            explanation=_format_ml_explanation(forensic_data),
+            raw_metrics={"ml_score": forensic_data.get("ml_score", 0)},
+        ),
+        # CMFD Report
+        AgentReport(
+            agent_name="CMFD Analyst",
+            score=min(1.0, forensic_data.get("cmfd_features", 0) / 30),
+            confidence=70,
+            explanation=_format_cmfd_explanation(forensic_data),
+            raw_metrics={"cloned_features": forensic_data.get("cmfd_features", 0)},
+        ),
+        # Laplace Report
+        AgentReport(
+            agent_name="Laplace Analyst",
+            score=forensic_data.get("laplace_anomaly_score", 0.0),
+            confidence=65,
+            explanation=_format_laplace_explanation(forensic_data),
+            raw_metrics={
+                "laplace_anomaly_score": forensic_data.get("laplace_anomaly_score", 0)
+            },
+        ),
+        # Biometria Report
+        AgentReport(
+            agent_name="Biometria Analyst",
+            score=1.0 if forensic_data.get("iris_error", 0) > 25 else 0.0,
+            confidence=80 if forensic_data.get("iris_error", 0) > 25 else 40,
+            explanation=_format_biometria_explanation(forensic_data),
+            raw_metrics={
+                "iris_error": forensic_data.get("iris_error", 0),
+                "anatomy_score": forensic_data.get("anatomy_score", 0),
+            },
+        ),
+        # DNA Estatístico Report
+        AgentReport(
+            agent_name="DNA Estatístico Analyst",
+            score=1.0 if len(forensic_data.get("stat_signals", [])) >= 2 else 0.0,
+            confidence=75 if len(forensic_data.get("stat_signals", [])) >= 2 else 30,
+            explanation=_format_statistical_explanation(forensic_data),
+            raw_metrics={
+                "stat_kurtosis": forensic_data.get("stat_kurtosis", 0),
+                "lbp_variance": forensic_data.get("lbp_variance", 0),
+                "stat_signals": forensic_data.get("stat_signals", []),
+            },
+        ),
     ]
-
-    agent_reports.extend(reports)
 
     for r in agent_reports:
         logger.info(f"  ✓ {r.agent_name}: score={r.score}, conf={r.confidence}%")
@@ -441,3 +494,99 @@ def _fallback_verdict(
         explanation=f"Classificação do motor forense: {agent_explanations}",
         justification=f"Fallback: fake_score={fake_score}",
     )
+
+
+# === Helper Functions for Rich Explanations (Performance Optimized) ===
+
+
+def _format_ela_explanation(data: dict) -> str:
+    tamper = data.get("ela_tampering", 0)
+    origin = data.get("ela_origin", 0)
+    if tamper > 0.60:
+        return f"Análise ELA detectou inconsistências significativas de compressão em áreas localmente distintas (score={tamper:.2f}). Isso é altamente sugestivo de edição digital via Photoshop ou ferramentas de manipulação."
+    elif tamper > 0.30:
+        return f"Análise ELA mostrou anomalias moderadas de compressão (tamper={tamper:.2f}). Possível edição leve ou recompressão."
+    else:
+        return f"Perfil de compressão uniforme (tamper={tamper:.2f}, origin={origin:.2f}). Compatível com exportação direta de câmera ou IA com compressão natural."
+
+
+def _format_fft_explanation(data: dict) -> str:
+    prnu = data.get("prnu_var", 0)
+    cfa = data.get("cfa_grad", 0)
+    lines = data.get("fft_lines_count", 0)
+
+    if prnu > 4.5:
+        return f"Ruído de sensor natural detectado (PRNU={prnu:.2f}). O padrão CFA={cfa:.2f} indica interpolação física de sensor real. Grade: {lines} linhas."
+    elif prnu < 2.0:
+        return f"Ruído de sensor atípico (PRNU={prnu:.2f}). Ausência de ruído térmico é característica de imagens geradas por redes neurais generativas."
+    else:
+        return f"Zona intermediária de ruído (PRNU={prnu:.2f}, CFA={cfa:.2f}). Análise inconclusiva sozinha, mas sinergística com outros testes."
+
+
+def _format_metadata_explanation(data: dict) -> str:
+    sig = data.get("known_ai_signature")
+    seal = data.get("has_immunity_seal", False)
+    export = data.get("export_like_score", 0)
+
+    if sig:
+        return f"ASSINATURA DE IA IDENTIFICADA: {sig}. Esta imagem foi gerada por {sig} e contém metadados ou padrões binários característicos."
+    if seal:
+        return f"SELO DE IMUNIDADE DE HARDWARE detectado. Esta imagem foi capturada por câmera com proteção criptográfica (Apple/Sony/Nikon)."
+    if export >= 1.0:
+        return f"Perfil de export sintético detectado (score={export:.2f}). A imagem foi salva com características de Canvas de IA."
+    return "Nenhuma assinatura de IA ou selo de câmera detectado nos metadados."
+
+
+def _format_ml_explanation(data: dict) -> str:
+    ml = data.get("ml_score", 0)
+    if ml > 0.85:
+        return f"O modelo Vision Transformer detectou padrões característicos de geração por IA com alta confiança (score={ml:.4f}). Artefatos de difusão identificados."
+    elif ml > 0.50:
+        return f"Sinal neural moderado de IA (score={ml:.4f}). Requer validação cruzada com análise física."
+    elif ml < 0.15:
+        return f"Modelo neural classifica como real (score={ml:.4f}). Baixa probabilidade de geração sintética segundo o ML."
+    return f"Resultado ambíguo do modelo neural (score={ml:.4f}). Nenhuma evidência conclusiva."
+
+
+def _format_cmfd_explanation(data: dict) -> str:
+    features = data.get("cmfd_features", 0)
+    if features > 30:
+        return f"DETECÇÃO CRÍTICA DE CLONAGEM: {features} blocos de pixels idênticos encontrados. Fraude digital Confirmada - estatisticamente impossível em foto natural."
+    elif features > 18:
+        return f"Alto índice de similaridade espacial ({features} regiões). Forte indicativo de Copy-Move Forgery."
+    elif features > 12:
+        return f"Detectadas {features} regiões com alta similaridade. Pode indicar Carimbo de clonagem ou artefato de compressão."
+    return f"Nenhuma clonagem detectada ({features} regiões). Padrão consistente com imagem natural."
+
+
+def _format_laplace_explanation(data: dict) -> str:
+    score = data.get("laplace_anomaly_score", 0)
+    if score > 0.70:
+        return f"Variância de bordas anormal ({score:.2f}). Padrão de over-sharpening ou fundo excessivamente liso detectado - típico de IA."
+    elif score > 0.40:
+        return f"Alguns artefatos de borda detectados (score={score:.2f}). Possível edição leve ou redimensionamento por IA."
+    return f"Variância de bordas natural ({score:.2f}). Padrão consistente com fotografia real."
+
+
+def _format_biometria_explanation(data: dict) -> str:
+    iris_err = data.get("iris_error", 0)
+    anat = data.get("anatomy_score", 0)
+
+    if iris_err > 25:
+        return f"ANOMALIA BIOMÉTRICA CRÍTICA: Erro de {iris_err:.1f}% na circularidade da íris. Isso é matematicamente impossível em rosto real e é assinatura clássica de geradores de IA."
+    elif iris_err > 15:
+        return f"Assimetria biométrica detectada ({iris_err:.1f}%). Estrutura facial ligeiramente inconsistente - pode ser artefato de IA."
+    return f"Biometria facial dentro dos parâmetros normais (erro={iris_err:.1f}%). Rosto consistente com anatomia humana real."
+
+
+def _format_statistical_explanation(data: dict) -> str:
+    signals = data.get("stat_signals", [])
+    kurt = data.get("stat_kurtosis", 0)
+    lbp = data.get("lbp_variance", 0)
+    ent = data.get("stat_entropy", 0)
+
+    if len(signals) >= 2:
+        return f"CONVERGÊNCIA MATEMÁTICA DE ANOMALIAS: {len(signals)} sinais estatísticos confirmam padrão sintético. Curtose={kurt:.2f}, LBP={lbp:.2f}, Entropia={ent:.2f}."
+    elif len(signals) == 1:
+        return f"Um sinal estatístico anômalo detectado: {signals[0] if signals else 'Nenhum'}. Requer validação cruzada."
+    return f"Padrões estatísticos dentro da normalidade. DNA matemático da imagem é consistente com fotografia real."

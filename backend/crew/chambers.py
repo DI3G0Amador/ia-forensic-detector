@@ -4,26 +4,16 @@ chambers.py — Agrupamento de relatórios forenses por tema.
 Este arquivo contém as "Câmaras" - funções de formatação que recebem
 os dados pré-computados do forense.py e montam relatórios temáticos.
 
-Sem Agentes, sem LLM, apenas formatação inteligente de texto (f-strings).
-
-Suporta o padrão Bypass: as câmaras chamam as tools com precomputed
-para que elas pulem o cálculo pesado.
+SEM Agentes, sem LLM, SEM re-execução de tools - apenas leitura direta do dict.
 """
 
-from tools.ela_tool import run_ela_analysis
-from tools.cmfd_tool import analyze_cloning_cmfd
-from tools.fft_prnu_tool import run_noise_fft_analysis
-from tools.metadata_tool import run_metadata_analysis
-from tools.vit_tool import run_vit_analysis
-from tools.biometria_tool import analyze_anatomy
-from tools.laplace_tool import run_laplace_analysis
-from tools.rotation_tool import run_rotation_analysis
-from tools.statistical_tool import run_statistical_analysis
+# Importações removidas - agora usamos dados diretos do forensic_data
 
 
 def run_manipulation_chamber(forensic_data: dict) -> str:
     """
     Câmara focada em detectar edição humana (Photoshop, colagens).
+    Usa dados pré-computados do forense.py - SEM re-execução de tools.
 
     Args:
         forensic_data: Dados pré-computados do forense.py
@@ -33,9 +23,9 @@ def run_manipulation_chamber(forensic_data: dict) -> str:
     """
     report = "## CÂMARA DE MANIPULAÇÃO DIGITAL\n\n"
 
-    # ELA Analysis (Contexto de Edição)
-    ela_result = run_ela_analysis(img=None, precomputed=forensic_data)
+    # ELA (Contexto de Edição) - LIDO DIRETO DO DICIONÁRIO
     ela_tamper = forensic_data.get("ela_tampering", 0.0)
+    ela_origin = forensic_data.get("ela_origin", 0.0)
 
     report += f"### ELA (Error Level Analysis - Inconsistência)\n"
     report += f"- Score de Edição: {ela_tamper:.2f}\n"
@@ -43,11 +33,10 @@ def run_manipulation_chamber(forensic_data: dict) -> str:
         report += "- **ALERTA**: Detectada diferença de qualidade em áreas específicas da imagem. Sugere colagem (Copy-Paste).\n"
     elif ela_tamper < 0.30:
         report += "- Sem inconsistências locais relevantes de compressão.\n"
-    report += f"- Detalhamento: {ela_result.explanation}\n\n"
+    report += f"- Score de Origem: {ela_origin:.2f}\n\n"
 
-    # CMFD (Clonagem de pixels)
-    cmfd_result = analyze_cloning_cmfd(img=None, precomputed=forensic_data)
-    cmfd_features = cmfd_result.raw_metrics.get("cloned_features", 0)
+    # CMFD (Clonagem de pixels) - LIDO DIRETO
+    cmfd_features = forensic_data.get("cmfd_features", 0)
 
     report += "### CMFD (Copy-Move Forgery - Clonagem)\n"
     if cmfd_features > 30:
@@ -60,12 +49,10 @@ def run_manipulation_chamber(forensic_data: dict) -> str:
         report += f"- Alerta leve: {cmfd_features} pontos suspeitos detectados.\n"
     else:
         report += "- Nenhuma clonagem de pixels detectada.\n"
-    report += f"- Interpretação: {cmfd_result.explanation}\n\n"
+    report += "\n"
 
-    # === FASE 4: NOVA FERRAMENTA ===
-    # Rotation/Resampling - entra na Câmara de Manipulação
-    rotation_result = run_rotation_analysis(img=None, precomputed=forensic_data)
-    rotation_score = rotation_result.raw_metrics.get("rotation_stress_score", 0)
+    # Rotation/Resampling - LIDO DIRETO
+    rotation_score = forensic_data.get("rotation_stress_score", 0)
 
     report += "### Rotation/Resampling Stress (Interpolação)\n"
     if rotation_score > 0.60:
@@ -73,41 +60,67 @@ def run_manipulation_chamber(forensic_data: dict) -> str:
             f"- **ALERTA**: Estresse de interpolação alto ({rotation_score:.2f})\n"
         )
         report += "- Padrões periódicos de interpolação bicúbica detectados.\n"
-        report += (
-            "- Consistentes com rotação/redimensionamento de objetos (Photoshop).\n"
-        )
     elif rotation_score > 0.35:
         report += f"- Estresse de interpolação moderado ({rotation_score:.2f})\n"
-        report += "- Possíveis artefatos de reamostragem detectados.\n"
     else:
         report += f"- Estresse de interpolação baixo ({rotation_score:.2f})\n"
-        report += "- Sem padrões significativos de interpolação.\n"
-    report += f"- Interpretação: {rotation_result.explanation}\n\n"
+    report += "\n"
 
     return report
-
 
 def run_signal_chamber(forensic_data: dict) -> str:
     """
     Câmara focada na física do sensor (Ruído e Frequência).
-    Simulação Matemática da Visão Humana Avançada.
-
-    Args:
-        forensic_data: Dados pré-computados do forense.py
-
-    Returns:
-        Relatório formatado em markdown com análises de sinal físico.
+    Usa dados pré-computados do forense.py - SEM re-execução de tools.
     """
     report = "## CÂMARA DE SINAL FÍSICO (Sensor)\n\n"
 
-    # Noise/FFT Analysis
-    fft_result = run_noise_fft_analysis(img=None, precomputed=forensic_data)
-    prnu_var = fft_result.raw_metrics.get("prnu_var", 0)
-    cfa_grad = fft_result.raw_metrics.get("cfa_grad", 0)
-    fft_score = fft_result.raw_metrics.get("fft_score", 0)
-    fft_lines = fft_result.raw_metrics.get("fft_lines_count", 0)
-    fft_origin = forensic_data.get("fft_origin", fft_score)
+    # LIDO DIRETO DO DICIONÁRIO
+    prnu_var = forensic_data.get("prnu_var", 0)
+    cfa_grad = forensic_data.get("cfa_grad", 0)
+    fft_lines = forensic_data.get("fft_lines_count", 0)
+    fft_origin = forensic_data.get("fft_origin", 0)
     fft_tampering = forensic_data.get("fft_tampering", 0.0)
+    laplace_anomaly = forensic_data.get("laplace_anomaly_score", 0)
+
+    report += "### PRNU (Photo-Response Non-Uniformity)\n"
+    if prnu_var > 4.5:
+        report += f"- Ruído do sensor: Natural (Variância: {prnu_var:.2f})\n"
+    elif prnu_var < 2.0:
+        report += f"- Ruído do sensor: Baixo ({prnu_var:.2f}) - Ruído liso (IA)\n"
+    else:
+        report += f"- Ruído do sensor: Zona intermediária ({prnu_var:.2f})\n"
+    report += "\n"
+
+    report += "### CFA (Color Filter Array - Padrão Bayer)\n"
+    if cfa_grad > 4.0:
+        report += f"- Gradiente Bayer: Irregular ({cfa_grad:.2f})\n"
+    else:
+        report += f"- Gradiente Bayer: Suave ({cfa_grad:.2f})\n"
+    report += "\n"
+
+    report += "### FFT (Transformada de Fourier - Grades de IA)\n"
+    if fft_lines > 8 or fft_origin > 0.60:
+        report += f"- **ANOMALIA GEOMÉTRICA**: Grade sintética detectada (score: {fft_origin:.2f})\n"
+    elif fft_lines > 0:
+        report += f"- Sinais leves de estruturação matemática ({fft_lines} linhas)\n"
+    else:
+        report += "- Espectro limpo\n"
+    report += "\n"
+
+    # Laplace Edge Analysis - LIDO DIRETO
+    report += "### Laplace Edge Analysis\n"
+    if laplace_anomaly > 0.70:
+        report += (
+            f"- **ANOMALIA**: Variância de bordas anormal ({laplace_anomaly:.2f})\n"
+        )
+    elif laplace_anomaly > 0.40:
+        report += f"- Variância de bordas moderada ({laplace_anomaly:.2f})\n"
+    else:
+        report += f"- Variância de bordas natural ({laplace_anomaly:.2f})\n"
+    report += "\n"
+
+    return report
 
     report += "### PRNU (Photo-Response Non-Uniformity)\n"
     if prnu_var > 4.5:
@@ -129,74 +142,18 @@ def run_signal_chamber(forensic_data: dict) -> str:
     else:
         report += f"- Gradiente Bayer: Suave ({cfa_grad:.2f})\n"
         report += "- Transições de cor perfeitas demais; indício de redes neurais.\n"
-    report += "\n"
-
-    report += "### FFT (Transformada de Fourier - Grades de IA)\n"
-    report += "Detecta 'grades' invisíveis deixadas por redes neurais generativas.\n"
-
-    if fft_lines > 8 or fft_origin > 0.60:
-        report += f"- **ANOMALIA GEOMÉTRICA**: Detectada grade sintética (Origin Score: {fft_origin:.2f}).\n"
-        report += "- Isso prova que a imagem foi 'montada' por um algoritmo, não capturada por uma lente.\n"
-    elif fft_lines > 0:
-        report += f"- Detectados sinais leves de estruturação matemática ({fft_lines} linhas).\n"
-    else:
-        report += "- Espectro limpo: Ausência de grades matemáticas de IA.\n"
-
-    if fft_tampering > 0.60:
-        report += f"- Também há anomalias espectrais de edição/redimensionamento (FFT Tampering: {fft_tampering:.2f}).\n"
-
-    # ELA como sinal de Origem (Misto)
-    ela_origin = forensic_data.get("ela_origin", forensic_data.get("ela_score", 0.0))
-    report += "\n### ELA (Contexto de Origem IA)\n"
-    if ela_origin > 0.70:
-        report += f"- **ALERTA**: Assinatura de compressão uniforme típica de IA ({ela_origin:.2f}).\n"
-    elif ela_origin < 0.30:
-        report += (
-            f"- Ruído de compressão coerente com sensor físico ({ela_origin:.2f}).\n"
-        )
-    else:
-        report += f"- Compressão em zona intermediária; sozinha não prova câmera nem IA ({ela_origin:.2f}).\n"
-
-    report += f"- Interpretação: {fft_result.explanation}\n\n"
-
-    # === FASE 4: NOVAS FERRAMENTAS ===
-    # Laplace (Edge Analysis) - entra na Câmara de Sinal
-    laplace_result = run_laplace_analysis(img=None, precomputed=forensic_data)
-    laplace_var = laplace_result.raw_metrics.get("laplace_var", 0)
-    laplace_score = laplace_result.raw_metrics.get("laplace_anomaly_score", 0)
-
-    report += "### Laplace Edge Analysis (Variância de Bordas)\n"
-    if laplace_score > 0.70:
-        report += f"- **ANOMALIA**: Variância de bordas anormal ({laplace_var:.2f})\n"
-        report += (
-            "- Padrão de over-sharpening ou fundo excessivamente liso detectado.\n"
-        )
-    elif laplace_score > 0.40:
-        report += f"- Variância de bordas moderada ({laplace_var:.2f})\n"
-        report += "- Alguns artefatos de borda detectados.\n"
-    else:
-        report += f"- Variância de bordas natural ({laplace_var:.2f})\n"
-        report += "- Padrão de bordas consistente com fotografia real.\n"
-    report += f"- Interpretação: {laplace_result.explanation}\n\n"
-
     return report
 
 
 def run_semantic_chamber(forensic_data: dict) -> str:
     """
     Câmara focada em análise neural e biométrica (ML + Face).
-
-    Args:
-        forensic_data: Dados pré-computados do forense.py
-
-    Returns:
-        Relatório formatado em markdown com análises semânticas.
+    Usa dados pré-computados do forense.py - SEM re-execução de tools.
     """
     report = "## CÂMARA SEMÂNTICA (Neural + Biometria)\n\n"
 
-    # ViT/ML Analysis
-    vit_result = run_vit_analysis(img=None, precomputed=forensic_data)
-    ml_score = vit_result.raw_metrics.get("fake_prob", 0)
+    # ML Score - LIDO DIRETO
+    ml_score = forensic_data.get("ml_score", 0)
 
     report += "### ML ViT (Vision Transformer)\n"
     if ml_score > 0.85:
@@ -206,25 +163,21 @@ def run_semantic_chamber(forensic_data: dict) -> str:
     elif ml_score > 0.20:
         report += f"- Score IA: {ml_score:.2%} - Resultado ambíguo\n"
     else:
-        report += f"- Score IA: {ml_score:.2%} - Sem evidência neural forte de IA, mas isso não prova câmera real\n"
-    report += f"- Confiança: {vit_result.confidence}%\n"
-    report += f"- Interpretação: {vit_result.explanation}\n\n"
+        report += f"- Score IA: {ml_score:.2%} - Sem evidência neural forte\n"
+    report += "\n"
 
-    # Biometria/Anatomia
-    anatomy_result = analyze_anatomy(img=None, precomputed=forensic_data)
-    global_sym = anatomy_result.raw_metrics.get("global_symmetry_diff_pct", 0)
-    iris_sym = anatomy_result.raw_metrics.get("iris_symmetry_diff_pct", 0)
-    worst_iris = anatomy_result.raw_metrics.get("worst_iris_circularity_error_pct", 0)
+    # Biometria - LIDO DIRETO
+    iris_error = forensic_data.get("iris_error", 0)
+    anatomy_score = forensic_data.get("anatomy_score", 0)
 
     report += "### Biometria Facial (Anatomia)\n"
-    if iris_sym > 30 or worst_iris > 25:
-        report += f"- **ANOMALIA CRÍTICA**: Íris distorcida (simetria: {iris_sym:.1f}%, erro: {worst_iris:.1f}%)\n"
-        report += "- Comum em imagens geradas por IA.\n"
-    elif global_sym > 18:
-        report += f"- Anomalia severa: Estrutura 3D assimétrica ({global_sym:.1f}%)\n"
+    if iris_error > 25:
+        report += f"- **ANOMALIA CRÍTICA**: Íris distorcida (erro: {iris_error:.1f}%)\n"
+    elif anatomy_score > 0.5:
+        report += f"- Anomalia detectada (score: {anatomy_score:.2f})\n"
     else:
-        report += f"- Simetria facial: {global_sym:.1f}% (normal: < 12%)\n"
-    report += f"- Interpretação: {anatomy_result.explanation}\n\n"
+        report += f"- Estrutura facial consistente com imagem real\n"
+    report += "\n"
 
     return report
 
@@ -232,33 +185,27 @@ def run_semantic_chamber(forensic_data: dict) -> str:
 def run_metadata_chamber(forensic_data: dict) -> str:
     """
     Câmara focada em metadados (EXIF, XMP, C2PA, Hardware Seal).
-
-    Args:
-        forensic_data: Dados pré-computados do forense.py
-
-    Returns:
-        Relatório formatado em markdown com análise de metadados.
+    Usa dados pré-computados do forense.py - SEM re-execução de tools.
     """
     report = "## CÂMARA DE METADADOS\n\n"
 
-    metadata_result = run_metadata_analysis(img=None, precomputed=forensic_data)
-    has_camera = metadata_result.raw_metrics.get("has_camera_exif", False)
-    has_ai_sig = metadata_result.raw_metrics.get("has_ai_signature", False)
-    has_seal = metadata_result.raw_metrics.get("has_immunity_seal", False)
-    found_tags = metadata_result.raw_metrics.get("found_tags", [])
+    # LIDO DIRETO DO DICIONÁRIO
+    has_seal = forensic_data.get("has_immunity_seal", False)
+    known_sig = forensic_data.get("known_ai_signature")
+    export_score = forensic_data.get("export_like_score", 0)
 
     report += "### EXIF / XMP\n"
-    if has_ai_sig:
-        report += "- **ASSINATURA DE IA DETECTADA**\n"
+    if known_sig:
+        report += f"- **ASSINATURA DE IA DETECTADA**: {known_sig}\n"
     elif has_seal:
         report += "- **SELO DE IMUNIDADE DE HARDWARE** (Apple/Sony/Nikon)\n"
-    elif has_camera:
-        report += f"- Câmera real detectada: {', '.join(found_tags)}\n"
     else:
         report += "- Sem metadados de câmera ou assinaturas de IA\n"
 
-    report += f"- Interpretação: {metadata_result.explanation}\n\n"
+    if export_score >= 1.0:
+        report += "- **Perfil de Export Sintético** detectado\n"
 
+    report += "\n"
     return report
 
 
@@ -283,100 +230,57 @@ def run_all_chambers(forensic_data: dict) -> dict:
 
 def run_statistical_chamber(forensic_data: dict) -> str:
     """
-    Câmara focada na análise estatística do DNA dos pixels (Sprint 13).
-
-    Interpreta Curtose, Assimetria, Entropia e LBP de forma leiga.
-
-    Args:
-        forensic_data: Dados pré-computados do forense.py
-
-    Returns:
-        Relatório formatado em markdown com análises estatísticas.
+    Câmara focada na análise estatística do DNA dos pixels.
+    Usa dados pré-computados do forense.py - SEM re-execução de tools.
     """
     report = "## CÂMARA DE DNA ESTATÍSTICO (Micro-textura e Distribuição)\n\n"
 
-    stat_result = run_statistical_analysis(img=None, precomputed=forensic_data)
-    raw = stat_result.raw_metrics or {}
+    # LIDO DIRETO DO DICIONÁRIO
+    kurtosis = forensic_data.get("stat_kurtosis", 0.0)
+    skew_sum = forensic_data.get("stat_skewness", 0.0)
+    entropy = forensic_data.get("stat_entropy", 0.0)
+    lbp_var = forensic_data.get("lbp_variance", 0.0)
+    signals = forensic_data.get("stat_signals", [])
 
-    kurtosis = raw.get("stat_kurtosis", 0.0)
-    skew_sum = raw.get("stat_skewness", 0.0)
-    entropy = raw.get("stat_entropy", 0.0)
-    lbp_var = raw.get("lbp_variance", 0.0)
-    signals = raw.get("signals", [])
-    anomaly_score = raw.get("anomaly_score", 0.0)
-
-    # === Curtose (Distribuição de Pixels) ===
-    report += "### DNA DOS PIXELS (Curtose - Distribuição)\n"
+    # Curtose
+    report += "### DNA DOS PIXELS (Curtose)\n"
     if kurtosis > 15.0:
-        report += f"- **ANOMALIA**: Curtose = {kurtosis:.2f} (Distribuição muito pontiaguda)\n"
-        report += "- Pixels 'amontoados' de forma artificial; típico de algoritmos generativos.\n"
+        report += (
+            f"- **ANOMALIA**: Curtose = {kurtosis:.2f} (Distribuição pontiaguda)\n"
+        )
     elif kurtosis < 1.0:
         report += f"- **ANOMALIA**: Curtose = {kurtosis:.2f} (Distribuição plana)\n"
-        report += "- Ausência de extremos; padrão não-natural.\n"
     elif 2.0 <= kurtosis <= 10.0:
         report += f"- Curtose = {kurtosis:.2f} (Zona natural)\n"
-        report += "- Distribuição típica de fotografia real.\n"
     else:
         report += f"- Curtose = {kurtosis:.2f} (Zona intermediária)\n"
     report += "\n"
 
-    # === Assimetria (Skewness) ===
-    report += "### SIMETRIA ESTATÍSTICA (Assimetria)\n"
-    if skew_sum > 3.0:
-        report += f"- **ANOMALIA**: Skewness = {skew_sum:.2f} (Alta assimetria)\n"
-        report += "- distribuição unilateral de pixels.\n"
-    elif skew_sum < 0.2:
-        report += (
-            f"- **ANOMALIA**: Skewness = {skew_sum:.2f} (Quase simétrica demais)\n"
-        )
-        report += "- Distribuição artificialmente simétrica.\n"
-    else:
-        report += f"- Skewness = {skew_sum:.2f} (Normal)\n"
-    report += "\n"
-
-    # === Entropia (Densidade de Informação) ===
+    # Entropia
     report += "### DENSIDADE DE INFORMAÇÃO (Entropia)\n"
     if entropy < 11.5:
-        report += f"- **ALERTA**: Entropia = {entropy:.2f} (Muito baixa)\n"
-        report += (
-            "- Imagem 'limpa' demais; típica de IA que não captura ruído natural.\n"
-        )
+        report += f"- **ALERTA**: Entropia = {entropy:.2f} (Muito baixa - IA)\n"
     elif entropy > 15.0:
-        report += f"- **ALERTA**: Entropia = {entropy:.2f} (Muito alta)\n"
-        report += "- Informação excessiva; pode indicar artefatos ou edição heavy.\n"
+        report += f"- **ALERTA**: Entropia = {entropy:.2f} (Muito alta - Edição)\n"
     else:
         report += f"- Entropia = {entropy:.2f} (Normal)\n"
-    report += "- Densidade de informação consistente com fotografia real.\n"
     report += "\n"
 
-    # === LBP (Micro-textura) ===
+    # LBP
     report += "### ASSINATURA DE MICRO-TEXTURA (LBP)\n"
     if lbp_var < 2.5:
         report += f"- **ANOMALIA CRÍTICA**: LBP = {lbp_var:.2f} (Textura muito suave)\n"
-        report += "- Textura 'plástica' ou excessivamente uniforme.\n"
-        report += "- Forte indicativo de geração por IA.\n"
     elif lbp_var < 3.5:
-        report += f"- **ALERTA**: LBP = {lbp_var:.2f} (Textura abaixo do normal)\n"
-        report += "- Micro-textura mais suave que o típico de câmera real.\n"
+        report += f"- **ALERTA**: LBP = {lbp_var:.2f} (Abaixo do normal)\n"
     else:
         report += f"- LBP = {lbp_var:.2f} (Textura natural)\n"
-        report += "- Variação de micro-textura consistente com sensor de câmera.\n"
     report += "\n"
 
-    # === Sinais e Booster ===
+    # Sinais
     if signals:
-        report += "### SINAIS ESTATÍSTICOS DETECTADOS\n"
+        report += "### SINAIS DETECTADOS\n"
         for sig in signals:
             report += f"- {sig}\n"
-        report += f"\n"
-
-    if anomaly_score > 0.4 and len(signals) >= 2:
-        report += "### 🚨 BOOSTER ESTATÍSTICO ATIVADO\n"
-        report += f"- Score de anomalia: {anomaly_score:.2f}\n"
-        report += f"- {len(signals)} sinais convergiram na mesma direção.\n"
-        report += "- Houve consenso matemático de anomalias na zona de incerteza.\n"
-
-    report += f"- Interpretação: {stat_result.explanation}\n\n"
 
     return report
 
