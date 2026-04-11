@@ -164,28 +164,49 @@ def run_forensic_crew(
 
 
 def _should_skip_llm(forensic_data: dict) -> bool:
+    """
+    Fast-Path: Decide se devemos pular a chamada ao LLM Supervisor (Groq/Cerebras).
+    Otimizado para economia de tokens e latência ultra-baixa em casos claros.
+    """
+    # 1. Gatilhos Absolutos (Tier 1 - Incontestável)
     absolute_trigger = forensic_data.get("absolute_trigger")
-    if absolute_trigger in {"immunity", "cmfd", "anatomy", "signature"}:
+    if absolute_trigger in {"immunity", "cmfd", "anatomy", "signature", "deepfake"}:
         return True
 
-    # Skip if we have a known AI signature (instant detection)
+    # 2. Assinatura de IA Conhecida
     if forensic_data.get("known_ai_signature"):
         return True
 
+    # 3. Métricas Técnicas de Alta Confiança
     source_score = float(forensic_data.get("source_score", 0.0) or 0.0)
     tampering_score = float(forensic_data.get("tampering_score", 0.0) or 0.0)
-    classification = forensic_data.get("classification", "")
     fake_score = float(forensic_data.get("fake_score", 0.0) or 0.0)
     ml_score = float(forensic_data.get("ml_score", 0.0) or 0.0)
+    deepfake_score = float(forensic_data.get("deepfake_score", 0.0) or 0.0)
 
-    # High confidence IA detection - skip LLM
+    classification = forensic_data.get("classification", "")
+    verdict = forensic_data.get("combined_verdict", "")
+
+    # Skip para Manipulação Facial Clara (Deepfake)
+    if deepfake_score >= 0.60:
+        return True
+
+    # Skip para Edição/Falsificação Digital Pesada (ELA/FFT/CMFD)
+    if tampering_score >= 0.70:
+        return True
+
+    # Skip Agressivo: Se o Veredito Matricial já cravou IA/Manipulada com score alto
+    if ("IA" in verdict or "Manipulada" in verdict) and fake_score >= 0.65:
+        return True
+
+    # Skip para Classificação IA Conclusiva
     if (
         classification in {"IA Detectada", "Manipulação Suspeita"}
-        and source_score >= 0.60
+        and (source_score >= 0.60 or tampering_score >= 0.50)
     ):
         return True
 
-    # High confidence Real detection - skip LLM
+    # 4. Proveniência Real Clara (Ruído de Sensor Intacto)
     if (
         classification == "Proveniência Real"
         and source_score <= 0.25
@@ -193,19 +214,12 @@ def _should_skip_llm(forensic_data: dict) -> bool:
     ):
         return True
 
-    # Clear fraud detection - skip LLM
-    if (
-        classification == "Fraude Digital (Clonagem Detectada)"
-        and tampering_score >= 0.60
-    ):
+    # 5. Extremidades do Vision Transformer (ML)
+    if ml_score >= 0.95 or ml_score <= 0.03:
         return True
 
-    # Very high ML confidence (either direction) - skip LLM
-    if ml_score >= 0.90 or ml_score <= 0.05:
-        return True
-
-    # Very clear fake score (either extreme) - skip LLM
-    if fake_score >= 0.75 or fake_score <= 0.15:
+    # 6. Score Global em Zonas de Certeza
+    if fake_score >= 0.80 or fake_score <= 0.12:
         return True
 
     return False
