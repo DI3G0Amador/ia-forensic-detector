@@ -265,8 +265,10 @@ export function ResultCard({ result, previewUrl }: ResultCardProps) {
     <motion.div className="space-y-6" variants={containerVariants} initial="hidden" animate="visible">
       <DeepfakeSection result={result} />
 
+      <motion.div variants={itemVariants} className="card p-6 md:p-8 bg-gradient-to-br from-[var(--color-bg-elevated)] to-[var(--color-bg-secondary)] border-b-2 border-accent-glow mb-6">
+        <div className="flex flex-col md:flex-row items-center gap-10">
           {/* Single Focused Result Header */}
-          <div className="flex flex-col items-center justify-center py-8 gap-8 border-b border-[var(--color-border-subtle)] bg-[rgba(255,255,255,0.01)]">
+          <div className="flex flex-col items-center justify-center py-8 gap-8 border-b border-[var(--color-border-subtle)] bg-[rgba(255,b255,255,0.01)] shrink-0">
             <div className="relative">
               {/* Gauge de Acurácia Global */}
               <div className="relative w-40 h-40">
