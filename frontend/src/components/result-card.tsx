@@ -265,76 +265,117 @@ export function ResultCard({ result, previewUrl }: ResultCardProps) {
     <motion.div className="space-y-6" variants={containerVariants} initial="hidden" animate="visible">
       <DeepfakeSection result={result} />
 
-      <motion.div variants={itemVariants} className="card p-6 md:p-8 bg-gradient-to-br from-[var(--color-bg-elevated)] to-[var(--color-bg-secondary)] border-b-2 border-accent-glow mb-6">
-        <div className="flex flex-col md:flex-row items-center gap-10">
-          {/* Single Focused Result Header */}
-          <div className="flex flex-col items-center justify-center py-8 gap-8 border-b border-[var(--color-border-subtle)] bg-[rgba(255,b255,255,0.01)] shrink-0">
-            <div className="relative">
-              {/* Gauge de Acurácia Global */}
-              <div className="relative w-40 h-40">
-                <svg className="w-full h-full rotate-[-90deg]">
-                  <circle
-                    cx="80"
-                    cy="80"
-                    r="72"
-                    fill="none"
-                    stroke="rgba(255,255,255,0.03)"
-                    strokeWidth="12"
-                  />
-                  <motion.circle
-                    cx="80"
-                    cy="80"
-                    r="72"
-                    fill="none"
-                    stroke={style.color}
-                    strokeWidth="12"
-                    strokeDasharray={452.39}
-                    initial={{ strokeDashoffset: 452.39 }}
-                    animate={{ strokeDashoffset: 452.39 - (452.39 * (result.ia_probability_percent / 100)) }}
-                    transition={{ duration: 1.5, ease: "easeOut" }}
-                    strokeLinecap="round"
-                    className="filter drop-shadow-[0_0_8px_var(--color-accent)]"
-                  />
-                </svg>
-                <div className="absolute inset-0 flex flex-col items-center justify-center">
-                  <span className="text-4xl font-black tracking-tight" style={{ color: style.color }}>
-                    {result.ia_probability_percent.toFixed(0)}%
-                  </span>
-                  <span className="text-[0.6rem] uppercase tracking-[0.2em] font-bold text-[var(--color-text-muted)]">
-                    Acurácia Global
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            {/* Veredito Final (SELO PREMIUM) */}
-            <div className={`forensic-seal ${style.seal}`}>
-               <style.icon className="w-5 h-5" />
-               <span>{style.label}</span>
+      {/* Slim Horizontal Header */}
+      <motion.div variants={itemVariants} className="card p-4 md:p-6 bg-gradient-to-br from-[var(--color-bg-elevated)] to-[var(--color-bg-secondary)] border-b-2 border-accent-glow">
+        <div className="flex flex-col md:flex-row items-center gap-6 md:gap-10">
+          {/* Compact Accurracy Gauge */}
+          <div className="relative w-24 h-24 shrink-0">
+            <svg className="w-full h-full rotate-[-90deg]">
+              <circle cx="48" cy="48" r="42" fill="none" stroke="rgba(255,255,255,0.03)" strokeWidth="6" />
+              <motion.circle
+                cx="48" cy="48" r="42" fill="none" stroke={style.color} strokeWidth="7"
+                strokeDasharray={263.89} initial={{ strokeDashoffset: 263.89 }}
+                animate={{ strokeDashoffset: 263.89 - (263.89 * (result.ia_probability_percent / 100)) }}
+                transition={{ duration: 1.5, ease: "easeOut" }}
+                strokeLinecap="round"
+                className="filter drop-shadow-[0_0_6px_var(--color-accent)]"
+              />
+            </svg>
+            <div className="absolute inset-0 flex flex-col items-center justify-center">
+              <span className="text-xl font-black tracking-tight" style={{ color: style.color }}>
+                {result.ia_probability_percent.toFixed(0)}%
+              </span>
             </div>
           </div>
 
           <div className="flex-1 text-center md:text-left">
-            <div className="flex flex-wrap items-center justify-center md:justify-start gap-4 mb-4">
-              <div className={`px-4 py-1.5 rounded-full text-[0.7rem] font-bold border flex items-center gap-2 ${result.credit_used ? 'bg-amber-500/10 text-amber-500 border-amber-500/20' : 'bg-blue-500/10 text-blue-500 border-blue-500/20'}`}>
-                <Zap className="w-3.5 h-3.5" />
-                {result.credit_message} ({result.credits_remaining} restantes)
+            <div className="flex flex-wrap items-center justify-center md:justify-start gap-3 mb-2">
+              <div className={`forensic-seal ${style.seal}`} style={{ padding: '0.4rem 1rem', fontSize: '0.7rem' }}>
+                <style.icon className="w-4 h-4" />
+                <span>{style.label}</span>
+              </div>
+              <div className={`px-3 py-1 rounded-full text-[0.6rem] font-bold border flex items-center gap-2 ${result.credit_used ? 'bg-amber-500/10 text-amber-500 border-amber-500/20' : 'bg-blue-500/10 text-blue-500 border-blue-500/20'}`}>
+                <Zap className="w-3 h-3" />
+                {result.credit_message}
               </div>
             </div>
-            
-            <p className="text-xl font-bold mb-3 tracking-tight" style={{ color: style.color }}>{matrixHeadline}</p>
-            <p className="text-sm leading-relaxed text-[var(--color-text-secondary)] opacity-95 max-w-2xl">{matrixSummary}</p>
-            
-            {result.classification && result.classification !== matrixHeadline && (
-              <p className="text-[0.68rem] mt-4 font-medium text-[var(--color-text-muted)] uppercase tracking-wider">
-                Motor Forense: <span className="text-[var(--color-text-primary)]">{result.classification}</span>
-              </p>
-            )}
+
+            <h2 className="text-lg font-bold tracking-tight mb-1" style={{ color: style.color }}>{matrixHeadline}</h2>
+            <p className="text-xs leading-relaxed text-[var(--color-text-secondary)] opacity-90 max-w-3xl line-clamp-2 md:line-clamp-none">{matrixSummary}</p>
           </div>
         </div>
       </motion.div>
 
-      {/* Note: Matrix 2D sub-cards removed to focus on global result as requested */}
+      {/* Main Split Grid (Desktop) */}
+      <div className={`grid grid-cols-1 ${tabs.length > 1 ? 'lg:grid-cols-2' : ''} gap-6`}>
+        {/* Left Column: Spectral Viewer */}
+        {tabs.length > 1 && (
+          <div className="space-y-6">
+            <motion.div variants={itemVariants} className="card p-0 overflow-hidden border-2 border-accent-glow h-full">
+              <div className="p-4 border-b border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] flex items-center justify-between">
+                <h3 className="text-sm font-semibold flex items-center gap-2">Visualizador de Espectro Forense</h3>
+                <span className="text-[0.6rem] px-2 py-1 rounded bg-accent-glow text-accent font-bold border border-accent-strong uppercase tracking-tighter">Análise de Camadas</span>
+              </div>
+              <div className="flex flex-col">
+                <div className="relative w-full aspect-video bg-black overflow-hidden group">
+                  <AnimatePresence mode="wait">
+                    <motion.img
+                      key={activeTab}
+                      src={tabs.find(t => t.id === activeTab)?.src}
+                      initial={{ opacity: 0, scale: 1.02 }}
+                      animate={{ opacity: 1, scale: 1 }}
+                      exit={{ opacity: 0, scale: 0.98 }}
+                      transition={{ duration: 0.3 }}
+                      className="w-full h-full object-contain"
+                    />
+                  </AnimatePresence>
+                </div>
+                <div className="p-3 bg-[var(--color-bg-secondary)] border-t border-[var(--color-border-subtle)]">
+                  <div className="flex flex-wrap gap-2">
+                    {tabs.map(tab => (
+                      <button
+                        key={tab.id}
+                        onClick={() => setActiveTab(tab.id)}
+                        className={`flex-1 py-2 text-[0.6rem] font-bold uppercase tracking-wider rounded-md border transition-all ${activeTab === tab.id ? 'opacity-100' : 'opacity-40 grayscale hover:opacity-100 hover:grayscale-0'}`}
+                        style={{ color: tab.color, borderColor: activeTab === tab.id ? tab.color : 'transparent', background: activeTab === tab.id ? `${tab.color}15` : 'transparent' }}
+                      >
+                        {tab.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </motion.div>
+          </div>
+        )}
+
+        {/* Right Column: Technical Metrics */}
+        <div className="space-y-6">
+
+        {/* Right Column: Technical Metrics */}
+        <div className="space-y-6">
+          <motion.div variants={itemVariants} className="card p-6 h-full">
+            <h3 className="text-sm font-semibold mb-6 text-[var(--color-text-secondary)] flex items-center gap-2">
+              <Activity className="w-4 h-4" /> Métricas Técnicas por Agente
+            </h3>
+            <div className="grid grid-cols-2 gap-3">
+              {metrics.map((m) => (
+                <div key={m.label} className="metric-card p-4 hover:bg-white/[0.02] transition-colors border-white/[0.03]">
+                  <div className="flex items-center gap-2 mb-2">
+                    <div className="p-1.5 rounded bg-white/5">
+                      <m.icon className="w-4 h-4" style={{ color: 'var(--color-accent)' }} />
+                    </div>
+                    <span className="text-[0.65rem] font-bold uppercase tracking-wider text-[var(--color-text-muted)] line-clamp-1">{m.label}</span>
+                  </div>
+                  <p className="text-lg font-bold text-[var(--color-text-primary)]">
+                    {m.label === 'Dimensões' || m.label === 'Grades FFT' ? m.value : 'Sinal Detectado'}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </motion.div>
+        </div>
+      </div>
 
       {/* Sinais de decisão do motor */}
       {hasDecisionSignals && (
@@ -417,71 +458,6 @@ export function ResultCard({ result, previewUrl }: ResultCardProps) {
           </div>
         </motion.div>
       )}
-
-      {/* Visualizador de Espectro (Fase 5) */}
-      {tabs.length > 1 && (
-        <motion.div variants={itemVariants} className="card p-0 overflow-hidden border-2 border-accent-glow">
-          <div className="p-4 border-b border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] flex items-center justify-between">
-            <h3 className="text-sm font-semibold flex items-center gap-2">Visualizador de Espectro Forense</h3>
-            <span className="text-[0.6rem] px-2 py-1 rounded bg-accent-glow text-accent font-bold border border-accent-strong uppercase tracking-tighter">Deep Analysis Mode</span>
-          </div>
-          <div className="flex flex-col">
-            <div className="relative w-full aspect-video bg-black overflow-hidden group">
-              <AnimatePresence mode="wait">
-                <motion.img
-                  key={activeTab}
-                  src={tabs.find(t => t.id === activeTab)?.src}
-                  initial={{ opacity: 0, scale: 1.05 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  exit={{ opacity: 0, scale: 0.95 }}
-                  transition={{ duration: 0.4 }}
-                  className="w-full h-full object-contain"
-                />
-              </AnimatePresence>
-              <div className="absolute bottom-4 left-4 bg-black/70 backdrop-blur-md px-3 py-1.5 rounded-md border border-white/10">
-                <p className="text-[0.6rem] font-bold uppercase tracking-widest text-white/90">
-                  Camada: <span style={{ color: tabs.find(t => t.id === activeTab)?.color }}>{tabs.find(t => t.id === activeTab)?.label}</span>
-                </p>
-              </div>
-            </div>
-            <div className="p-3 bg-[var(--color-bg-secondary)] border-t border-[var(--color-border-subtle)]">
-              <div className="flex flex-wrap gap-2">
-                {tabs.map(tab => (
-                  <button
-                    key={tab.id}
-                    onClick={() => setActiveTab(tab.id)}
-                    className={`flex-1 py-2 text-[0.65rem] font-bold uppercase tracking-wider rounded-md border transition-all ${activeTab === tab.id ? 'opacity-100' : 'opacity-40 grayscale hover:opacity-100 hover:grayscale-0'}`}
-                    style={{ color: tab.color, borderColor: activeTab === tab.id ? tab.color : 'transparent', background: activeTab === tab.id ? `${tab.color}15` : 'transparent' }}
-                  >
-                    {tab.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
-        </motion.div>
-      )}
-
-      {/* Métricas técnicas */}
-      <motion.div variants={itemVariants} className="card p-6">
-        <h3 className="text-sm font-semibold mb-4 text-[var(--color-text-secondary)]">Métricas Técnicas</h3>
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          {metrics.map((m) => (
-            <div key={m.label} className="metric-card">
-              <div className="flex items-center gap-1.5 mb-1.5">
-                <m.icon className="w-3.5 h-3.5" style={{ color: 'var(--color-accent)' }} />
-                <span className="text-[0.65rem] font-bold uppercase tracking-wider text-[var(--color-text-muted)]">{m.label}</span>
-              </div>
-              <p className="text-sm font-bold text-[var(--color-text-primary)]">
-                {/* Ocultamos porcentagens técnicas aqui para evitar confusão com o score global */}
-                {m.label === 'Dimensões' || m.label === 'Grades FFT' ? m.value : 'Analisado'}
-              </p>
-            </div>
-          ))}
-        </div>
-
-        {/* Secondary Technical Rows removed to focus on global result */}
-      </motion.div>
 
       {/* Laudo do Supervisor */}
       {result.supervisor_explanation && (
