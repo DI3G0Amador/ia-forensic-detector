@@ -43,6 +43,60 @@ class FusionEngine:
 
     @staticmethod
     def evaluate(metrics: ForensicMetrics, context: ImageContext) -> FusionResult:
+        def build_combined_verdict(origem: str, integridade: str) -> tuple[str, str]:
+            origem_real = origem in [
+                "Foto Real (Ruído de Sensor Detectado)",
+                "Origem Orgânica (Câmera)",
+            ]
+            origem_ia = origem == "Conteúdo Sintético (IA)"
+
+            if origem_ia:
+                if integridade == "Manipulada Digitalmente":
+                    return (
+                        "Origem IA + Manipulada",
+                        "A imagem apresenta origem sintética e também carrega sinais técnicos de edição ou adulteração posterior.",
+                    )
+                if integridade == "Possível Edição Leve":
+                    return (
+                        "Origem IA + Edição Leve",
+                        "A imagem aparenta ter origem sintética, com indícios leves de recompressão ou intervenção adicional.",
+                    )
+                return (
+                    "Origem IA + Intacta",
+                    "A imagem apresenta origem sintética e não exibe sinais fortes de adulteração posterior.",
+                )
+
+            if origem_real:
+                if integridade == "Manipulada Digitalmente":
+                    return (
+                        "Foto Real + Manipulada",
+                        "A imagem preserva sinais de câmera real, mas há evidências de edição ou adulteração digital.",
+                    )
+                if integridade == "Possível Edição Leve":
+                    return (
+                        "Foto Real + Edição Leve",
+                        "A imagem parece ter origem real, com sinais leves de recompressão ou ajuste posterior.",
+                    )
+                return (
+                    "Foto Real + Intacta",
+                    "A imagem apresenta sinais consistentes de origem por câmera real e não mostra edição relevante.",
+                )
+
+            if integridade == "Manipulada Digitalmente":
+                return (
+                    "Origem Incerta + Manipulada",
+                    "A origem da imagem permanece ambígua, mas há sinais técnicos claros de edição ou adulteração.",
+                )
+            if integridade == "Possível Edição Leve":
+                return (
+                    "Origem Incerta + Edição Leve",
+                    "A origem da imagem permanece ambígua e existem indícios leves de recompressão ou intervenção.",
+                )
+            return (
+                "Origem Incerta + Intacta",
+                "A imagem não apresenta evidência suficiente para cravar a origem, mas também não mostra edição forte.",
+            )
+
         m = context.weight_multipliers
         dominant_signals = []
         suppressed_signals = []
@@ -217,57 +271,3 @@ class FusionEngine:
             dominant_signals=dominant_signals,
             suppressed_signals=suppressed_signals,
         )
-
-        def build_combined_verdict(origem: str, integridade: str) -> tuple[str, str]:
-            origem_real = origem in [
-                "Foto Real (Ruído de Sensor Detectado)",
-                "Origem Orgânica (Câmera)",
-            ]
-            origem_ia = origem == "Conteúdo Sintético (IA)"
-
-            if origem_ia:
-                if integridade == "Manipulada Digitalmente":
-                    return (
-                        "Origem IA + Manipulada",
-                        "A imagem apresenta origem sintética e também carrega sinais técnicos de edição ou adulteração posterior.",
-                    )
-                if integridade == "Possível Edição Leve":
-                    return (
-                        "Origem IA + Edição Leve",
-                        "A imagem aparenta ter origem sintética, com indícios leves de recompressão ou intervenção adicional.",
-                    )
-                return (
-                    "Origem IA + Intacta",
-                    "A imagem apresenta origem sintética e não exibe sinais fortes de adulteração posterior.",
-                )
-
-            if origem_real:
-                if integridade == "Manipulada Digitalmente":
-                    return (
-                        "Foto Real + Manipulada",
-                        "A imagem preserva sinais de câmera real, mas há evidências de edição ou adulteração digital.",
-                    )
-                if integridade == "Possível Edição Leve":
-                    return (
-                        "Foto Real + Edição Leve",
-                        "A imagem parece ter origem real, com sinais leves de recompressão ou ajuste posterior.",
-                    )
-                return (
-                    "Foto Real + Intacta",
-                    "A imagem apresenta sinais consistentes de origem por câmera real e não mostra edição relevante.",
-                )
-
-            if integridade == "Manipulada Digitalmente":
-                return (
-                    "Origem Incerta + Manipulada",
-                    "A origem da imagem permanece ambígua, mas há sinais técnicos claros de edição ou adulteração.",
-                )
-            if integridade == "Possível Edição Leve":
-                return (
-                    "Origem Incerta + Edição Leve",
-                    "A origem da imagem permanece ambígua e existem indícios leves de recompressão ou intervenção.",
-                )
-            return (
-                "Origem Incerta + Intacta",
-                "A imagem não apresenta evidência suficiente para cravar a origem, mas também não mostra edição forte.",
-            )

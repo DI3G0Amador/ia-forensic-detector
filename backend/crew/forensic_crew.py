@@ -79,6 +79,11 @@ def run_forensic_crew(
 
     reports_dicts = [r.model_dump() for r in agent_reports]
 
+    if _should_skip_llm(forensic_data):
+        logger.info("Pulando chamada ao LLM Supervisor por alta confiança do motor.")
+        verdict = _fast_supervisor_verdict(forensic_data, agent_reports)
+        return verdict, reports_dicts
+
     try:
         verdict = _run_supervisor(
             forensic_data, agent_reports, forced_decision, forced_score
@@ -88,6 +93,67 @@ def run_forensic_crew(
         verdict = _fallback_verdict(forensic_data, agent_reports)
 
     return verdict, reports_dicts
+
+
+def _should_skip_llm(forensic_data: dict) -> bool:
+    absolute_trigger = forensic_data.get("absolute_trigger")
+    if absolute_trigger in {"immunity", "cmfd", "anatomy"}:
+        return True
+
+    source_score = float(forensic_data.get("source_score", 0.0) or 0.0)
+    tampering_score = float(forensic_data.get("tampering_score", 0.0) or 0.0)
+    classification = forensic_data.get("classification", "")
+
+    if classification == "IA Detectada" and source_score >= 0.75:
+        return True
+    if (
+        classification == "Proveniência Real"
+        and source_score <= 0.18
+        and tampering_score <= 0.25
+    ):
+        return True
+    if (
+        classification == "Fraude Digital (Clonagem Detectada)"
+        and tampering_score >= 0.75
+    ):
+        return True
+
+    return False
+
+
+def _fast_supervisor_verdict(
+    forensic_data: dict, agent_reports: list[AgentReport]
+) -> SupervisorVerdict:
+    classification = forensic_data.get("classification", "Incerto")
+    source_score = float(forensic_data.get("source_score", 0.0) or 0.0)
+    tampering_score = float(forensic_data.get("tampering_score", 0.0) or 0.0)
+    combined_summary = forensic_data.get("combined_summary", "")
+    combined_verdict = forensic_data.get("combined_verdict", classification)
+    dominant = ", ".join(forensic_data.get("dominant_signals", []) or [])
+    suppressed = ", ".join(forensic_data.get("suppressed_signals", []) or [])
+
+    confidence_base = max(source_score, tampering_score)
+    confidence = int(max(60, min(98, confidence_base * 100)))
+
+    explanation = (
+        combined_summary or f"A leitura matricial do motor indica: {combined_verdict}."
+    )
+    if dominant:
+        explanation += f" Sinais dominantes: {dominant}."
+    if suppressed:
+        explanation += f" Sinais suprimidos: {suppressed}."
+
+    justification = (
+        f"Fast-path supervisor: classification={classification}, "
+        f"source_score={source_score:.4f}, tampering_score={tampering_score:.4f}"
+    )
+
+    return SupervisorVerdict(
+        decision=classification,
+        confidence=confidence,
+        explanation=explanation,
+        justification=justification,
+    )
 
 
 def _run_supervisor(
@@ -312,9 +378,15 @@ def _fallback_verdict(
     """Fallback quando o LLM não está disponível."""
     classification = forensic_data.get("classification", "Incerto")
     fake_score = forensic_data.get("fake_score", 0.0)
+    positive_labels = {
+        "IA Detectada",
+        "Manipulação Suspeita",
+        "Fraude Digital (Clonagem Detectada)",
+        "IA (Anomalia Biológica)",
+    }
     confidence = (
         int(fake_score * 100)
-        if classification == "Provável IA"
+        if classification in positive_labels
         else int((1 - fake_score) * 100)
     )
 
