@@ -351,9 +351,6 @@ export function ResultCard({ result, previewUrl }: ResultCardProps) {
 
         {/* Right Column: Technical Metrics */}
         <div className="space-y-6">
-
-        {/* Right Column: Technical Metrics */}
-        <div className="space-y-6">
           <motion.div variants={itemVariants} className="card p-6 h-full">
             <h3 className="text-sm font-semibold mb-6 text-[var(--color-text-secondary)] flex items-center gap-2">
               <Activity className="w-4 h-4" /> Métricas Técnicas por Agente
