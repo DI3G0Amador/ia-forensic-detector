@@ -197,7 +197,14 @@ async def analyze_endpoint(
                 thumbnail=thumbnail,
             )
 
-        is_ia = classification == "Provável IA"
+        classificacao_origem = result.get("classificacao_origem")
+        absolute_trigger = result.get("absolute_trigger")
+
+        is_ia = (
+            classificacao_origem == "Conteúdo Sintético (IA)"
+            or classification == "IA Detectada"
+            or absolute_trigger == "anatomy"
+        )
         credit_used = False
         credit_message = "Não consumiu crédito (provável real/incerto)"
 
@@ -251,9 +258,13 @@ async def analyze_endpoint(
             fft_heatmap=result.get("fft_heatmap", ""),
             fft_lines_count=result.get("fft_lines_count", 0),
             prnu_heatmap=result.get("prnu_heatmap", ""),
+            fft_origin=result.get("fft_origin"),
+            fft_tampering=result.get("fft_tampering"),
+            ela_origin=result.get("ela_origin"),
+            ela_tampering=result.get("ela_tampering"),
             # Fase 3: Matriz 2D
             source_score=result.get("source_score"),
-            classificacao_origem=result.get("classificacao_origem"),
+            classificacao_origem=classificacao_origem,
             tampering_score=result.get("tampering_score"),
             classificacao_integridade=result.get("classificacao_integridade"),
             dominant_signals=result.get("dominant_signals"),
@@ -262,6 +273,9 @@ async def analyze_endpoint(
             laplace_var=result.get("laplace_var"),
             laplace_anomaly_score=result.get("laplace_anomaly_score"),
             rotation_stress_score=result.get("rotation_stress_score"),
+            export_like_score=result.get("export_like_score"),
+            screenshot_roi_applied=result.get("screenshot_roi_applied"),
+            screenshot_roi_reason=result.get("screenshot_roi_reason"),
             upsell_message="Quer o relatório completo com PDF, heatmap em alta qualidade e análise técnica detalhada por apenas R$ 49,90? Clique aqui.",
             credits_remaining=credits_left,
             reports_remaining=reports_left,

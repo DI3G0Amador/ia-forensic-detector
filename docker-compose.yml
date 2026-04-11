@@ -30,10 +30,12 @@ services:
       - "8000:8000"
     volumes:
       - ./backend:/app
+      - ./meu_modelo_forense_convnext_v2:/models/meu_modelo_forense_convnext_v2:ro
       - ./.env:/app/.env:ro
     environment:
       - PYTHONUNBUFFERED=1
       - POCKETBASE_URL=http://pocketbase:8090
+      - FORENSIC_MODEL_DIR=/models/meu_modelo_forense_convnext_v2
       - DEBUG=true
     env_file:
       - .env

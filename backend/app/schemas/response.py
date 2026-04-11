@@ -68,6 +68,18 @@ class AnalysisResponse(BaseModel):
     prnu_heatmap: Optional[str] = Field(
         None, description="Data URI do mapa de calor do ruído PRNU (Wavelet/VIRIDIS)"
     )
+    fft_origin: Optional[float] = Field(
+        None, description="Score de origem no domínio FFT (0.0=câmera, 1.0=IA)"
+    )
+    fft_tampering: Optional[float] = Field(
+        None, description="Score espectral de edição/redimensionamento"
+    )
+    ela_origin: Optional[float] = Field(
+        None, description="Score ELA orientado à origem da imagem"
+    )
+    ela_tampering: Optional[float] = Field(
+        None, description="Score ELA orientado à integridade/edição"
+    )
 
     # Sistema Freemium (PocketBase)
     upsell_message: str = Field(
@@ -141,4 +153,14 @@ class AnalysisResponse(BaseModel):
     rotation_stress_score: Optional[float] = Field(
         None,
         description="Score de estresse de interpolação (rotação/redimensionamento)",
+    )
+    export_like_score: Optional[float] = Field(
+        None, description="Prior fraco para canvas com perfil de export sintético"
+    )
+    screenshot_roi_applied: Optional[bool] = Field(
+        None,
+        description="Indica se houve recorte inteligente da área útil em screenshot",
+    )
+    screenshot_roi_reason: Optional[str] = Field(
+        None, description="Motivo técnico do ROI aplicado em screenshot"
     )
