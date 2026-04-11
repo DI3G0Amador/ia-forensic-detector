@@ -293,6 +293,10 @@ def main() -> None:
                 "tampering_score": forensic_result.get("tampering_score", ""),
                 "ml_score": forensic_result.get("ml_score", 0),
                 "prnu_var": forensic_result.get("prnu_var", 0),
+                "stat_kurtosis": forensic_result.get("stat_kurtosis", ""),
+                "stat_skewness": forensic_result.get("stat_skewness", ""),
+                "stat_entropy": forensic_result.get("stat_entropy", ""),
+                "lbp_variance": forensic_result.get("lbp_variance", ""),
                 "laplace_var": forensic_result.get("laplace_var", ""),
                 "rotation_stress_score": forensic_result.get(
                     "rotation_stress_score", ""

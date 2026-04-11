@@ -6,6 +6,7 @@ from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from slowapi import Limiter
 from slowapi.util import get_remote_address
 from httpx import AsyncClient
+from asyncio import timeout as asyncio_timeout
 
 from ..schemas.response import AnalysisResponse
 from ..services.forense import analyze_image
@@ -160,9 +161,19 @@ async def analyze_endpoint(
 
             # Passa os bytes crus diretamente para o nosso motor calibrado
             t_forensic = perf_counter()
-            result = await asyncio.to_thread(
-                analyze_image, image_bytes, allow_screenshot
-            )
+            try:
+                async with asyncio_timeout(
+                    45
+                ):  # 45 second timeout for forensic analysis
+                    result = await asyncio.to_thread(
+                        analyze_image, image_bytes, allow_screenshot
+                    )
+            except asyncio.TimeoutError:
+                logger.error("Timeout na análise forense após 45s")
+                raise HTTPException(
+                    status_code=504,
+                    detail="A análise está levando mais tempo que o esperado devido ao tamanho da imagem ou alta carga no servidor. Tente novamente com uma imagem menor ou aguarde alguns instantes.",
+                )
             timing_ms["forensic"] = (perf_counter() - t_forensic) * 1000
 
             fake_score = result.get("fake_score", 0.0)
@@ -236,13 +247,17 @@ async def analyze_endpoint(
         agent_reports_data = None
         t_crew = perf_counter()
         try:
-            verdict, agent_reports_data = await asyncio.to_thread(
-                run_forensic_crew, result, image_bytes
-            )
+            async with asyncio_timeout(30):  # 30 second timeout for LLM
+                verdict, agent_reports_data = await asyncio.to_thread(
+                    run_forensic_crew, result, image_bytes
+                )
             timing_ms["crew"] = (perf_counter() - t_crew) * 1000
             supervisor_explanation = verdict.explanation
             supervisor_confidence = verdict.confidence
             supervisor_justification = verdict.justification
+        except asyncio.TimeoutError:
+            timing_ms["crew"] = (perf_counter() - t_crew) * 1000
+            logger.warning("CrewAI timeout - usando fallback de explicação")
         except Exception as e:
             timing_ms["crew"] = (perf_counter() - t_crew) * 1000
             logger.warning(f"CrewAI falhou (fallback ativo): {e}")

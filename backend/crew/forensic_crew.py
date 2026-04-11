@@ -29,6 +29,7 @@ from tools.vit_tool import run_vit_analysis
 from tools.biometria_tool import analyze_anatomy
 from tools.laplace_tool import run_laplace_analysis
 from tools.rotation_tool import run_rotation_analysis
+from tools.statistical_tool import run_statistical_analysis
 
 logger = logging.getLogger(__name__)
 
@@ -57,6 +58,7 @@ def run_forensic_crew(
     # Todas as tools recebem img=None e precomputed=forensic_data
     # Elas pulam o cálculo pesado e apenas formatam a interpretação
     # Fase 4: Adicionadas Laplace e Rotation
+    # Fase 6 (Sprint 13): Adicionada análise estatística
     reports = [
         run_ela_analysis(img=None, precomputed=forensic_data),
         run_noise_fft_analysis(img=None, precomputed=forensic_data),
@@ -66,6 +68,7 @@ def run_forensic_crew(
         analyze_anatomy(img=None, precomputed=forensic_data),
         run_laplace_analysis(img=None, precomputed=forensic_data),
         run_rotation_analysis(img=None, precomputed=forensic_data),
+        run_statistical_analysis(img=None, precomputed=forensic_data),
     ]
 
     agent_reports.extend(reports)
@@ -103,19 +106,37 @@ def _should_skip_llm(forensic_data: dict) -> bool:
     source_score = float(forensic_data.get("source_score", 0.0) or 0.0)
     tampering_score = float(forensic_data.get("tampering_score", 0.0) or 0.0)
     classification = forensic_data.get("classification", "")
+    fake_score = float(forensic_data.get("fake_score", 0.0) or 0.0)
+    ml_score = float(forensic_data.get("ml_score", 0.0) or 0.0)
 
-    if classification == "IA Detectada" and source_score >= 0.75:
+    # High confidence IA detection - skip LLM
+    if (
+        classification in {"IA Detectada", "Manipulação Suspeita"}
+        and source_score >= 0.60
+    ):
         return True
+
+    # High confidence Real detection - skip LLM
     if (
         classification == "Proveniência Real"
-        and source_score <= 0.18
-        and tampering_score <= 0.25
+        and source_score <= 0.25
+        and tampering_score <= 0.35
     ):
         return True
+
+    # Clear fraud detection - skip LLM
     if (
         classification == "Fraude Digital (Clonagem Detectada)"
-        and tampering_score >= 0.75
+        and tampering_score >= 0.60
     ):
+        return True
+
+    # Very high ML confidence (either direction) - skip LLM
+    if ml_score >= 0.90 or ml_score <= 0.05:
+        return True
+
+    # Very clear fake score (either extreme) - skip LLM
+    if fake_score >= 0.75 or fake_score <= 0.15:
         return True
 
     return False
@@ -206,7 +227,19 @@ PESOS DE IMPORTÂNCIA DO CONJUNTO:
 1. ORIGEM e INTEGRIDADE são eixos diferentes. Edição não prova IA; ausência de edição também não prova câmera real.
 2. PRNU/CFA/FFT/ELA ajudam a medir física e consistência, mas um único sinal favorável a câmera não basta para declarar 'Real' em casos limítrofes.
 3. ViT ML é evidência importante, porém falhas do modelo não devem ser reescritas como prova de autenticidade.
+4. DNA ESTATÍSTICO (Kurtosis, LBP, Entropia): Este é um 'booster' ortogonal que analisa a distribuição matemática dos pixels. Se 2+ sinais estatísticos convergirem numa zona de incerteza (score 0.4-0.65), você DEVE enfatizar que houve uma 'convergência matemática de anomalias' - isso é evidência forte de padrões sintéticos.
 OBRIGAÇÃO: Se a Matriz 2D indicar ambiguidade ou sinais conflitantes, descreva explicitamente a imagem como limítrofe/inconclusiva em origem técnica, mesmo respeitando o veredito oficial travado pelo motor."""
+
+    # Add statistical signals context if present
+    stat_signals = forensic_data.get("stat_signals", [])
+    stat_context = ""
+    if stat_signals:
+        stat_context = f"""
+!!! ATENÇÃO: SINAIS ESTATÍSTICOS DETECTADOS !!!
+O sistema detectou {len(stat_signals)} sinais estatísticos anômalos: {", ".join(stat_signals)}.
+Se o 'Booster Estatístico' foi ativado (indicado nos dominant_signals), você DEVE mencionar no laudo que 
+'houve convergência matemática de anomalias' na distribuição dos pixels - isso é evidência adicional de padrões sintéticos.
+"""
 
     disqualified_context = ""
     if disqualified_tests:
@@ -230,6 +263,7 @@ REGRA DE OURO: Você deve separar 'ORIGEM' (IA vs Câmera) de 'INTEGRIDADE' (Ori
 INSTRUÇÕES DO JUIZADO FORENSE:
 {tier_context}
 {disqualified_context}
+{stat_context}
 
 Use os relatórios das câmaras e a Matriz 2D abaixo para construir a sua Decisão amarrando os fatos sem contrariar o veredito oficial travado pelo motor.
 Placar de Origem IA (source_score): {source_score}
@@ -238,6 +272,7 @@ Placar de Integridade (tampering_score): {tampering_score}
                 forced_decision=forced_decision,
                 tier_context=tier_context,
                 disqualified_context=disqualified_context,
+                stat_context=stat_context,
                 source_score=forensic_data.get("source_score", 0),
                 tampering_score=forensic_data.get("tampering_score", 0),
             ),

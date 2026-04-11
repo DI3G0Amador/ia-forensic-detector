@@ -18,6 +18,7 @@ from tools.vit_tool import run_vit_analysis
 from tools.biometria_tool import analyze_anatomy
 from tools.laplace_tool import run_laplace_analysis
 from tools.rotation_tool import run_rotation_analysis
+from tools.statistical_tool import run_statistical_analysis
 
 
 def run_manipulation_chamber(forensic_data: dict) -> str:
@@ -276,7 +277,108 @@ def run_all_chambers(forensic_data: dict) -> dict:
         "signal": run_signal_chamber(forensic_data),
         "semantic": run_semantic_chamber(forensic_data),
         "metadata": run_metadata_chamber(forensic_data),
+        "statistical": run_statistical_chamber(forensic_data),
     }
+
+
+def run_statistical_chamber(forensic_data: dict) -> str:
+    """
+    Câmara focada na análise estatística do DNA dos pixels (Sprint 13).
+
+    Interpreta Curtose, Assimetria, Entropia e LBP de forma leiga.
+
+    Args:
+        forensic_data: Dados pré-computados do forense.py
+
+    Returns:
+        Relatório formatado em markdown com análises estatísticas.
+    """
+    report = "## CÂMARA DE DNA ESTATÍSTICO (Micro-textura e Distribuição)\n\n"
+
+    stat_result = run_statistical_analysis(img=None, precomputed=forensic_data)
+    raw = stat_result.raw_metrics or {}
+
+    kurtosis = raw.get("stat_kurtosis", 0.0)
+    skew_sum = raw.get("stat_skewness", 0.0)
+    entropy = raw.get("stat_entropy", 0.0)
+    lbp_var = raw.get("lbp_variance", 0.0)
+    signals = raw.get("signals", [])
+    anomaly_score = raw.get("anomaly_score", 0.0)
+
+    # === Curtose (Distribuição de Pixels) ===
+    report += "### DNA DOS PIXELS (Curtose - Distribuição)\n"
+    if kurtosis > 15.0:
+        report += f"- **ANOMALIA**: Curtose = {kurtosis:.2f} (Distribuição muito pontiaguda)\n"
+        report += "- Pixels 'amontoados' de forma artificial; típico de algoritmos generativos.\n"
+    elif kurtosis < 1.0:
+        report += f"- **ANOMALIA**: Curtose = {kurtosis:.2f} (Distribuição plana)\n"
+        report += "- Ausência de extremos; padrão não-natural.\n"
+    elif 2.0 <= kurtosis <= 10.0:
+        report += f"- Curtose = {kurtosis:.2f} (Zona natural)\n"
+        report += "- Distribuição típica de fotografia real.\n"
+    else:
+        report += f"- Curtose = {kurtosis:.2f} (Zona intermediária)\n"
+    report += "\n"
+
+    # === Assimetria (Skewness) ===
+    report += "### SIMETRIA ESTATÍSTICA (Assimetria)\n"
+    if skew_sum > 3.0:
+        report += f"- **ANOMALIA**: Skewness = {skew_sum:.2f} (Alta assimetria)\n"
+        report += "- distribuição unilateral de pixels.\n"
+    elif skew_sum < 0.2:
+        report += (
+            f"- **ANOMALIA**: Skewness = {skew_sum:.2f} (Quase simétrica demais)\n"
+        )
+        report += "- Distribuição artificialmente simétrica.\n"
+    else:
+        report += f"- Skewness = {skew_sum:.2f} (Normal)\n"
+    report += "\n"
+
+    # === Entropia (Densidade de Informação) ===
+    report += "### DENSIDADE DE INFORMAÇÃO (Entropia)\n"
+    if entropy < 11.5:
+        report += f"- **ALERTA**: Entropia = {entropy:.2f} (Muito baixa)\n"
+        report += (
+            "- Imagem 'limpa' demais; típica de IA que não captura ruído natural.\n"
+        )
+    elif entropy > 15.0:
+        report += f"- **ALERTA**: Entropia = {entropy:.2f} (Muito alta)\n"
+        report += "- Informação excessiva; pode indicar artefatos ou edição heavy.\n"
+    else:
+        report += f"- Entropia = {entropy:.2f} (Normal)\n"
+    report += "- Densidade de informação consistente com fotografia real.\n"
+    report += "\n"
+
+    # === LBP (Micro-textura) ===
+    report += "### ASSINATURA DE MICRO-TEXTURA (LBP)\n"
+    if lbp_var < 2.5:
+        report += f"- **ANOMALIA CRÍTICA**: LBP = {lbp_var:.2f} (Textura muito suave)\n"
+        report += "- Textura 'plástica' ou excessivamente uniforme.\n"
+        report += "- Forte indicativo de geração por IA.\n"
+    elif lbp_var < 3.5:
+        report += f"- **ALERTA**: LBP = {lbp_var:.2f} (Textura abaixo do normal)\n"
+        report += "- Micro-textura mais suave que o típico de câmera real.\n"
+    else:
+        report += f"- LBP = {lbp_var:.2f} (Textura natural)\n"
+        report += "- Variação de micro-textura consistente com sensor de câmera.\n"
+    report += "\n"
+
+    # === Sinais e Booster ===
+    if signals:
+        report += "### SINAIS ESTATÍSTICOS DETECTADOS\n"
+        for sig in signals:
+            report += f"- {sig}\n"
+        report += f"\n"
+
+    if anomaly_score > 0.4 and len(signals) >= 2:
+        report += "### 🚨 BOOSTER ESTATÍSTICO ATIVADO\n"
+        report += f"- Score de anomalia: {anomaly_score:.2f}\n"
+        report += f"- {len(signals)} sinais convergiram na mesma direção.\n"
+        report += "- Houve consenso matemático de anomalias na zona de incerteza.\n"
+
+    report += f"- Interpretação: {stat_result.explanation}\n\n"
+
+    return report
 
 
 def format_chambers_for_llm(forensic_data: dict) -> str:
@@ -303,6 +405,12 @@ def format_chambers_for_llm(forensic_data: dict) -> str:
     classificacao_integridade = forensic_data.get("classificacao_integridade")
     dominant_signals = forensic_data.get("dominant_signals", [])
     suppressed_signals = forensic_data.get("suppressed_signals", [])
+    # Include statistical signals in dominant signals
+    stat_data = forensic_data.get("stat_signals", [])
+    if stat_data and stat_data not in dominant_signals:
+        for sig in stat_data:
+            if sig not in dominant_signals:
+                dominant_signals.append(sig)
 
     combined += (
         "\n" + "=" * 60 + "\nMATRIZ 2D: ORIGEM vs INTEGRIDADE\n" + "=" * 60 + "\n\n"
