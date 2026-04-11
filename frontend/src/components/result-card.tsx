@@ -16,6 +16,7 @@ function getScoreColor(score: number) {
 }
 
 function getClassificationStyle(classification: string, absoluteTrigger?: string | null) {
+  const normalized = (classification || '').toLowerCase()
   if (!classification) {
     return { badge: 'badge-incerto', color: 'var(--color-warning)', icon: HelpCircle, label: 'Incerto' }
   }
@@ -34,13 +35,13 @@ function getClassificationStyle(classification: string, absoluteTrigger?: string
     }
   }
 
-  if (classification.includes('Photoshop') || classification.includes('Manipulação')) {
+  if (normalized.includes('photoshop') || normalized.includes('manipulação') || normalized.includes('editada')) {
     return { badge: 'badge-ia', color: 'var(--color-danger)', icon: Scissors, label: classification }
   }
-  if (classification.includes('IA')) {
+  if (normalized.includes('ia')) {
     return { badge: 'badge-ia', color: 'var(--color-danger)', icon: ShieldAlert, label: classification }
   }
-  if (classification.includes('real')) {
+  if (normalized.includes('real') || normalized.includes('proveniência')) {
     return { badge: 'badge-real', color: 'var(--color-success)', icon: ShieldCheck, label: classification }
   }
   return { badge: 'badge-incerto', color: 'var(--color-warning)', icon: HelpCircle, label: classification || 'Incerto' }
@@ -81,7 +82,7 @@ const itemVariants: Variants = {
 
 export function ResultCard({ result, previewUrl }: ResultCardProps) {
   const [isDownloadModalOpen, setIsDownloadModalOpen] = useState(false)
-  const [activeTab, setActiveTab] = useState<'original' | 'ela' | 'fft' | 'prnu'>('original')
+  const [activeTab, setActiveTab] = useState<'original' | 'ela' | 'prnu'>('original')
   
   const style = getClassificationStyle(result.classification, result.absolute_trigger)
   const combinedStyle = getCombinedVerdictStyle(result.combined_verdict)
@@ -151,9 +152,8 @@ export function ResultCard({ result, previewUrl }: ResultCardProps) {
   const tabs = [
     { id: 'original', label: 'Original', src: previewUrl || result.thumbnail || '', color: 'var(--color-text-primary)' },
     { id: 'ela', label: 'Espectro ELA', src: result.ela_heatmap || '', color: 'var(--color-warning)' },
-    { id: 'prnu', label: 'Ruído PRNU', src: result.prnu_heatmap || '', color: 'var(--color-accent)' },
-    { id: 'fft', label: 'FFT (Avançado)', src: result.fft_heatmap || '', color: 'var(--color-danger)' }
-  ].filter(tab => tab.src) as { id: 'original' | 'ela' | 'fft' | 'prnu', label: string, src: string, color: string }[]
+    { id: 'prnu', label: 'Ruído PRNU', src: result.prnu_heatmap || '', color: 'var(--color-accent)' }
+  ].filter(tab => tab.src) as { id: 'original' | 'ela' | 'prnu', label: string, src: string, color: string }[]
 
   const dominantSignals = result.dominant_signals || []
   const suppressedSignals = result.suppressed_signals || []

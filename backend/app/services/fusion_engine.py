@@ -222,9 +222,12 @@ class FusionEngine:
         else:
             class_integridade = "Possível Edição Leve"
 
-        # 4. Decisão Final (Fusão Master)
+        # 4. Score agregado para compatibilidade / métricas auxiliares
         fake_score = max(source_score, tampering_score * 0.75)
 
+        # 4.1 Decisão operacional calibrada.
+        # A Matriz 2D é a verdade principal para UI e explicabilidade.
+        # O label operacional abaixo preserva recall e comportamento histórico.
         if fake_score > 0.55:
             classification = "IA Detectada"
         elif fake_score > 0.35:

@@ -203,6 +203,7 @@ async def analyze_endpoint(
         is_ia = (
             classificacao_origem == "Conteúdo Sintético (IA)"
             or classification == "IA Detectada"
+            or classification == "IA com Edição"
             or absolute_trigger == "anatomy"
         )
         credit_used = False

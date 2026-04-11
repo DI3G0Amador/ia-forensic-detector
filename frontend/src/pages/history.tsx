@@ -13,6 +13,10 @@ interface AnalysisRecord {
 
 interface ParsedResult {
   classification?: string
+  combined_verdict?: string
+  combined_summary?: string
+  classificacao_origem?: string
+  classificacao_integridade?: string
   ia_probability_percent?: number
   classification_text?: string
   absolute_trigger?: string | null
@@ -68,26 +72,30 @@ export function HistoryPage() {
     if (filter === 'all') return true
     try {
       const parsed: ParsedResult = typeof r.result_json === 'string' ? JSON.parse(r.result_json) : r.result_json || {}
-      const c = parsed.classification || ''
-      if (filter === 'ia') return c.includes('IA') || c.includes('Photoshop') || c.includes('Manipulação') || !!parsed.absolute_trigger && parsed.absolute_trigger !== 'immunity'
-      if (filter === 'real') return (c.includes('real') || parsed.absolute_trigger === 'immunity') && !c.includes('Photoshop') && !c.includes('Manipulação')
-      if (filter === 'incerto') return c === 'Incerto' && !parsed.absolute_trigger
+      const c = (parsed.classification || '').toLowerCase()
+      const verdict = (parsed.combined_verdict || '').toLowerCase()
+      const origem = (parsed.classificacao_origem || '').toLowerCase()
+      if (filter === 'ia') return origem.includes('sintético') || c.includes('ia') || verdict.includes('origem ia') || (!!parsed.absolute_trigger && parsed.absolute_trigger !== 'immunity')
+      if (filter === 'real') return (origem.includes('câmera') || origem.includes('ruído de sensor') || c.includes('proveniência real') || parsed.absolute_trigger === 'immunity') && !verdict.includes('origem ia')
+      if (filter === 'incerto') return origem.includes('incerta') || c.includes('incerta') || verdict.includes('origem incerta')
     } catch {
       return true
     }
     return true
   })
 
-  const getIcon = (classification: string | undefined, absoluteTrigger?: string | null) => {
+  const getIcon = (classification: string | undefined, absoluteTrigger?: string | null, combinedVerdict?: string | null) => {
+    const normalized = (classification || '').toLowerCase()
+    const combined = (combinedVerdict || '').toLowerCase()
     if (absoluteTrigger === 'immunity') return { Icon: ShieldCheck, color: 'var(--color-success)' }
     if (absoluteTrigger === 'anatomy' || absoluteTrigger === 'cmfd') return { Icon: ShieldAlert, color: 'var(--color-danger)' }
     
     if (!classification) return { Icon: HelpCircle, color: 'var(--color-warning)' }
-    if (classification.includes('Photoshop') || classification.includes('Manipulação')) {
+    if (combined.includes('origem ia') || normalized.includes('ia')) return { Icon: ShieldAlert, color: 'var(--color-danger)' }
+    if (normalized.includes('photoshop') || normalized.includes('manipulação') || normalized.includes('editada')) {
       return { Icon: Scissors, color: 'var(--color-danger)' }
     }
-    if (classification.includes('IA')) return { Icon: ShieldAlert, color: 'var(--color-danger)' }
-    if (classification.includes('real')) return { Icon: ShieldCheck, color: 'var(--color-success)' }
+    if (normalized.includes('real') || normalized.includes('proveniência')) return { Icon: ShieldCheck, color: 'var(--color-success)' }
     return { Icon: HelpCircle, color: 'var(--color-warning)' }
   }
 
@@ -152,7 +160,7 @@ export function HistoryPage() {
             } catch {
               // empty
             }
-            const { Icon, color } = getIcon(parsed.classification, parsed.absolute_trigger)
+            const { Icon, color } = getIcon(parsed.classification, parsed.absolute_trigger, parsed.combined_verdict)
             const date = new Date(record.created).toLocaleString('pt-BR')
             const isExpanded = expandedId === record.id
 
@@ -193,7 +201,7 @@ export function HistoryPage() {
 
                   <div className="flex-1 min-w-0">
                     <p className="font-medium text-sm truncate" style={{ color: 'var(--color-text-primary)' }}>
-                      {parsed.classification_text ?? 'Análise'}
+                      {parsed.combined_verdict || parsed.classification_text || parsed.classification || 'Análise'}
                     </p>
                     <div className="flex items-center gap-2 mt-0.5">
                       <Clock className="w-3 h-3" style={{ color: 'var(--color-text-muted)' }} />
@@ -235,7 +243,7 @@ export function HistoryPage() {
                   <div className="pl-4 border-l-2 border-[var(--color-accent)] ml-4 animate-in slide-in-from-top-4 fade-in duration-300">
                     <ResultCard 
                       result={{ ...parsed, analysis_id: record.id } as any} 
-                      previewUrl={parsed.ela_heatmap_full || parsed.thumbnail || ''} 
+                      previewUrl={parsed.thumbnail || ''} 
                     />
                   </div>
                 )}
@@ -282,4 +290,3 @@ export function HistoryPage() {
     </div>
   )
 }
-
