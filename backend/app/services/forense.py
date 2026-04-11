@@ -10,7 +10,7 @@ from .ml_service import predict_image_ai
 from .context_service import ContextClassifier, ImageContext
 from .fusion_engine import FusionEngine, ForensicMetrics
 from tools.cmfd_tool import analyze_cloning_cmfd
-from tools.biometria_tool import analyze_anatomy
+from tools.biometria_tool import analyze_anatomy, detect_face_landmarks
 from tools.metadata_tool import run_metadata_analysis
 from tools.screenshot_tool import analyze_screenshot, extract_screenshot_focus_region
 from tools.laplace_tool import analyze_laplace_variance
@@ -279,20 +279,29 @@ def analyze_image(image_data: bytes | str, allow_screenshot: bool = False) -> di
         tamper_array = np.array(img_for_tampering.convert("RGB"))
         gray_tampering = np.mean(tamper_array, axis=2).astype(float)
 
+        # Pre-step: Run face detection ONCE and share with anatomy + deepfake
+        # This avoids running MediaPipe twice (saves ~40% CPU on faces)
+        face_data = detect_face_landmarks(img)
+
         from concurrent.futures import ThreadPoolExecutor
+
+        # Prepare precomputed dicts for tools that can use shared face data
+        anatomy_precomputed = (
+            {"face_data": face_data} if face_data.get("face_detected") else {}
+        )
 
         with ThreadPoolExecutor(max_workers=6) as ex:
             f_ml = ex.submit(predict_image_ai, img)
             f_ela = ex.submit(simple_ela, img, context.estimated_quality)
             f_cfa = ex.submit(analyze_cfa_artifacts, gray)
             f_cmfd = ex.submit(analyze_cloning_cmfd, img_for_tampering)
-            f_anatomy = ex.submit(analyze_anatomy, img)
+            f_anatomy = ex.submit(analyze_anatomy, img, anatomy_precomputed)
             f_meta = ex.submit(run_metadata_analysis, img)
             f_fft = ex.submit(analyze_fft_dual, gray)
             f_prnu = ex.submit(analyze_prnu_variance, gray)
             f_laplace = ex.submit(analyze_laplace_variance, gray)
             f_rotation = ex.submit(analyze_rotation_stress, gray_tampering)
-            f_deepfake = ex.submit(analyze_deepfake, img)
+            f_deepfake = ex.submit(analyze_deepfake, img, None, face_data)
             # Note: statistical analysis runs synchronously with downsampling for speed
 
             ml_score, is_ml_loaded = f_ml.result()

@@ -263,12 +263,17 @@ class FusionEngine:
         deepfake_score = getattr(metrics, "deepfake_score", 0.0)
         deepfake_signals = getattr(metrics, "deepfake_signals", []) or []
 
+        # If deepfake detected (even at lower scores), show signals in dominant
+        # to ensure visibility in frontend
+        if deepfake_score > 0.3:
+            for sig in deepfake_signals:
+                if sig not in dominant_signals:
+                    # Add prefix to ensure deepfake signals stand out in UI
+                    dominant_signals.append(f"[DEEPFAKE] {sig}")
+
         # If deepfake detected, increase tampering score significantly
         if deepfake_score > 0.5:
             tampering_score = max(tampering_score, deepfake_score * 0.8)
-            for sig in deepfake_signals:
-                if sig not in dominant_signals:
-                    dominant_signals.append(sig)
 
         # SPRINT 14: Deepfake Absolute Trigger
         # If deepfake is very strong, lock the verdict to "Manipulada"

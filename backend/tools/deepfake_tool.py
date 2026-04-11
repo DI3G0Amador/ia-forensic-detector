@@ -27,13 +27,17 @@ except ImportError:
     logger.warning("MediaPipe not available for deepfake analysis")
 
 
-def analyze_deepfake(img: Image.Image = None, precomputed: dict = None) -> dict:
+def analyze_deepfake(
+    img: Image.Image = None, precomputed: dict = None, face_data: dict = None
+) -> dict:
     """
     Executa análise de deepfake/facial manipulation.
 
     Args:
         img: PIL Image para análise
         precomputed: dict com valores pré-computados (bypass mode)
+        face_data: dict com dados pré-computados de detecção facial (de detect_face_landmarks)
+                   Estrutura esperada: { face_detected, face_bbox, width, height, landmarks }
 
     Returns:
         dict com métricas de deepfake e sinais detectados
@@ -57,8 +61,8 @@ def analyze_deepfake(img: Image.Image = None, precomputed: dict = None) -> dict:
         img_rgb = img.convert("RGB")
         width, height = img_rgb.size
 
-        # Downsample for faster processing
-        max_dim = 1024
+        # Increase resolution to 1000px for better detection (matching anatomy)
+        max_dim = 1000
         if max(width, height) > max_dim:
             ratio = max_dim / max(width, height)
             new_w = int(width * ratio)
@@ -68,11 +72,30 @@ def analyze_deepfake(img: Image.Image = None, precomputed: dict = None) -> dict:
 
         np_img = np.array(img_rgb)
 
-        # Tentar detectar face com MediaPipe
+        # Try to use precomputed face data (from detect_face_landmarks)
         face_detected = False
         face_bbox = None
 
-        if MEDIAPIPE_AVAILABLE:
+        if face_data and face_data.get("face_detected"):
+            face_detected = True
+            # Scale face_bbox if image was downsampled
+            scale = (
+                width / face_data.get("width", width)
+                if face_data.get("width", 0) > 0
+                else 1.0
+            )
+            raw_bbox = face_data.get("face_bbox")
+            if raw_bbox:
+                x1, y1, x2, y2 = raw_bbox
+                face_bbox = (
+                    int(x1 * scale),
+                    int(y1 * scale),
+                    int(x2 * scale),
+                    int(y2 * scale),
+                )
+
+        # Fallback: try to detect face with MediaPipe if not provided
+        elif MEDIAPIPE_AVAILABLE:
             try:
                 import mediapipe as mp
                 from mediapipe.tasks.python import vision
@@ -84,7 +107,6 @@ def analyze_deepfake(img: Image.Image = None, precomputed: dict = None) -> dict:
 
                     if result.face_landmarks and len(result.face_landmarks) > 0:
                         face_detected = True
-                        # Get face bounding box from landmarks
                         landmarks = result.face_landmarks[0]
                         xs = [lm.x * width for lm in landmarks]
                         ys = [lm.y * height for lm in landmarks]
