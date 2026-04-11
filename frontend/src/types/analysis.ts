@@ -68,6 +68,12 @@ export interface AnalysisResponse {
   rotation_stress_score?: number | null
   export_like_score?: number | null
 
+  // Fase 6: Análise Estatística (Sprint 13)
+  stat_kurtosis?: number | null
+  stat_skewness?: number | null
+  stat_entropy?: number | null
+  lbp_variance?: number | null
+
   // Screenshot intelligence / ROI
   screenshot_roi_applied?: boolean
   screenshot_roi_reason?: string | null

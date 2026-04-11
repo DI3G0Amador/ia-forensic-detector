@@ -283,6 +283,11 @@ async def analyze_endpoint(
             export_like_score=result.get("export_like_score"),
             screenshot_roi_applied=result.get("screenshot_roi_applied"),
             screenshot_roi_reason=result.get("screenshot_roi_reason"),
+            # Fase 6: Análise Estatística (Sprint 13)
+            stat_kurtosis=result.get("stat_kurtosis"),
+            stat_skewness=result.get("stat_skewness"),
+            stat_entropy=result.get("stat_entropy"),
+            lbp_variance=result.get("lbp_variance"),
             upsell_message="Quer o relatório completo com PDF, heatmap em alta qualidade e análise técnica detalhada por apenas R$ 49,90? Clique aqui.",
             credits_remaining=credits_left,
             reports_remaining=reports_left,

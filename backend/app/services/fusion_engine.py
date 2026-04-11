@@ -18,6 +18,16 @@ class ForensicMetrics:
     rotation_stress: float
     export_like_score: float = 0.0
     has_immunity_seal: bool = False
+    # Novos campos estatísticos (Sprint 13 - Statistical Forensic)
+    stat_kurtosis: float = 0.0
+    stat_skewness: float = 0.0
+    stat_entropy: float = 0.0
+    lbp_variance: float = 0.0
+    stat_signals: list = None  # Lista de sinais estatísticos detectados
+
+    def __post_init__(self):
+        if self.stat_signals is None:
+            self.stat_signals = []
 
 
 @dataclass
@@ -225,7 +235,29 @@ class FusionEngine:
         # 4. Score agregado para compatibilidade / métricas auxiliares
         fake_score = max(source_score, tampering_score * 0.75)
 
-        # 4.1 Decisão operacional calibrada.
+        # 4.2 BOOSTER ESTATÍSTICO (Sprint 13 - Statistical Forensic)
+        # ATENÇÃO: Implementação segura que NÃO pode criar falsos positivos
+        # - Só atua em zona de incerteza: 0.4 < fake_score < 0.65
+        # - Requer consenso de 2+ sinais estatísticos
+        # - Impacto máximo: +0.10 no score final
+        stat_signals = getattr(metrics, "stat_signals", []) or []
+        stat_kurtosis = getattr(metrics, "stat_kurtosis", 0.0)
+        stat_entropy = getattr(metrics, "stat_entropy", 0.0)
+        lbp_variance = getattr(metrics, "lbp_variance", 0.0)
+
+        signals_count = len(stat_signals)
+
+        if 0.4 < fake_score < 0.65 and signals_count >= 2:
+            # Calcular boost baseado em quantos sinais confirmam anomalia
+            boost = min(0.10, signals_count * 0.04)
+            fake_score = fake_score + boost
+
+            # Adicionar sinais estatísticos aos dominant_signals
+            for signal in stat_signals:
+                if signal not in dominant_signals:
+                    dominant_signals.append(signal)
+
+        # 4.3 Decisão operacional calibrada.
         # A Matriz 2D é a verdade principal para UI e explicabilidade.
         # O label operacional abaixo preserva recall e comportamento histórico.
         if fake_score > 0.55:

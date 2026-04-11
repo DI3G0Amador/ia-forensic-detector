@@ -170,3 +170,17 @@ class AnalysisResponse(BaseModel):
     screenshot_roi_reason: Optional[str] = Field(
         None, description="Motivo técnico do ROI aplicado em screenshot"
     )
+
+    # Fase 6: Análise Estatística (Sprint 13)
+    stat_kurtosis: Optional[float] = Field(
+        None, description="Curtose média dos canais RGB (distribuição de pixels)"
+    )
+    stat_skewness: Optional[float] = Field(
+        None, description="Soma das magnitudes de assimetria por canal RGB"
+    )
+    stat_entropy: Optional[float] = Field(
+        None, description="Entropia global da imagem (informação)"
+    )
+    lbp_variance: Optional[float] = Field(
+        None, description="Variância do padrão LBP (micro-textura)"
+    )

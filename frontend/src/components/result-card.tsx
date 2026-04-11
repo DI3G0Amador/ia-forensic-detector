@@ -142,6 +142,15 @@ export function ResultCard({ result, previewUrl }: ResultCardProps) {
     })
   }
 
+  if (result.lbp_variance !== undefined) {
+    metrics.push({
+      label: 'DNA Estatístico',
+      value: (result.lbp_variance || 0).toFixed(2),
+      icon: Sparkles,
+      tooltip: 'Analisa a micro-textura e a distribuição matemática dos pixels. IAs apresentam padrões de "limpeza" estatística não naturais.',
+    })
+  }
+
   metrics.push({
     label: 'Dimensões',
     value: result.received_size,

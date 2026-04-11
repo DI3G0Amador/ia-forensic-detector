@@ -15,6 +15,7 @@ from tools.metadata_tool import run_metadata_analysis
 from tools.screenshot_tool import analyze_screenshot, extract_screenshot_focus_region
 from tools.laplace_tool import analyze_laplace_variance
 from tools.rotation_tool import analyze_rotation_stress
+from tools.statistical_tool import analyze_statistics
 
 # Limite máximo de dimensão para as análises matemáticas pesadas (evitar OOM)
 MAX_IMAGE_DIMENSION = 4096
@@ -279,7 +280,7 @@ def analyze_image(image_data: bytes | str, allow_screenshot: bool = False) -> di
 
         from concurrent.futures import ThreadPoolExecutor
 
-        with ThreadPoolExecutor(max_workers=6) as ex:
+        with ThreadPoolExecutor(max_workers=7) as ex:
             f_ml = ex.submit(predict_image_ai, img)
             f_ela = ex.submit(simple_ela, img, context.estimated_quality)
             f_cfa = ex.submit(analyze_cfa_artifacts, gray)
@@ -290,6 +291,7 @@ def analyze_image(image_data: bytes | str, allow_screenshot: bool = False) -> di
             f_prnu = ex.submit(analyze_prnu_variance, gray)
             f_laplace = ex.submit(analyze_laplace_variance, gray)
             f_rotation = ex.submit(analyze_rotation_stress, gray_tampering)
+            f_stat = ex.submit(analyze_statistics, img)  # Nova análise estatística
 
             ml_score, is_ml_loaded = f_ml.result()
             ela_data = f_ela.result()
@@ -301,6 +303,7 @@ def analyze_image(image_data: bytes | str, allow_screenshot: bool = False) -> di
             ant_rep = f_anatomy.result()
             lap_data = f_laplace.result()
             rot_data = f_rotation.result()
+            stat_data = f_stat.result()  # Novo resultado estatístico
 
         # 4. Decisão via FusionEngine (FASE 2)
         metrics = ForensicMetrics(
@@ -317,6 +320,11 @@ def analyze_image(image_data: bytes | str, allow_screenshot: bool = False) -> di
             rotation_stress=rot_data["rotation_stress_score"],
             export_like_score=export_like_score,
             has_immunity_seal=meta_rep.raw_metrics.get("has_immunity_seal", False),
+            stat_kurtosis=stat_data.get("stat_kurtosis", 0.0),
+            stat_skewness=stat_data.get("stat_skewness", 0.0),
+            stat_entropy=stat_data.get("stat_entropy", 0.0),
+            lbp_variance=stat_data.get("lbp_variance", 0.0),
+            stat_signals=stat_data.get("signals", []),
         )
 
         res = FusionEngine.evaluate(metrics, context)
@@ -357,6 +365,10 @@ def analyze_image(image_data: bytes | str, allow_screenshot: bool = False) -> di
             "cmfd_features": int(metrics.cmfd_features),
             "anatomy_score": round(ant_rep.score, 4),
             "supervisor_explanation": "Análise forense com Fusão de Sensores Adaptativa. Pesos ajustados dinamicamente para o contexto da imagem.",
+            "stat_kurtosis": stat_data.get("stat_kurtosis", 0.0),
+            "stat_skewness": stat_data.get("stat_skewness", 0.0),
+            "stat_entropy": stat_data.get("stat_entropy", 0.0),
+            "lbp_variance": stat_data.get("lbp_variance", 0.0),
         }
     except Exception as e:
         import traceback
