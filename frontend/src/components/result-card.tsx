@@ -69,7 +69,7 @@ function getCombinedVerdictStyle(verdict?: string | null) {
 }
 
 function DeepfakeSection({ result }: { result: AnalysisResponse }) {
-  if (result.deepfake_score === undefined || !result.deepfake_face_detected) return null
+  if (result.deepfake_score === undefined || (result.deepfake_score < 0.1 && !result.deepfake_face_detected)) return null
   
   const score = result.deepfake_score || 0
   const isHighRisk = score > 0.5

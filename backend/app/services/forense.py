@@ -220,24 +220,10 @@ def analyze_image(image_data: bytes | str, allow_screenshot: bool = False) -> di
         # 2. Classificação de Contexto (FASE 1)
         context = ContextClassifier.classify(img)
 
-        # Se for print ou imagem altamente degradada, pedimos confirmação
-        should_confirm = context.is_screenshot or context.is_high_compression
-
-        if should_confirm and not allow_screenshot:
-            reason = (
-                "Captura de Tela detectada"
-                if context.is_screenshot
-                else "Alta compressão detectada (WhatsApp/Social)"
-            )
-            return {
-                "fake_score": 0.0,
-                "classification": "Incerto",
-                "message": f"Pre-Check: {reason}",
-                "screenshot_reason": f"Esta imagem apresenta sinais de {reason.lower()}. Isso remove evidências físicas e pode afetar a precisão.",
-                "is_screenshot": context.is_screenshot,
-                "is_high_compression": context.is_high_compression,
-                "requires_confirmation": True,
-            }
+        # Note: We no longer block on screenshot/high_compression to avoid double-loading.
+        # Accuracy is high enough to process directly.
+        is_screenshot = context.is_screenshot
+        is_high_compression = context.is_high_compression
 
         has_camera_exif, has_ai_signature = extract_metadata_flags(img)
 

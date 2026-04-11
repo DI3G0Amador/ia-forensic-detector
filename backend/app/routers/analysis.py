@@ -187,32 +187,7 @@ async def analyze_endpoint(
         except ValueError as e:
             raise HTTPException(status_code=400, detail=str(e))
 
-        requires_confirmation = result.get("requires_confirmation", False)
-
-        # Se precisar de confirmação, short-circuit
-        if requires_confirmation:
-            return AnalysisResponse(
-                ia_probability_percent=0.0,
-                classification_text="Requer Confirmação",
-                classification=classification,
-                # Fallback values for required fields
-                received_size=result.get("received_size", "?x?"),
-                ela_score=0.0,
-                prnu_var=0.0,
-                cfa_grad=0.0,
-                ml_score=0.0,
-                fake_score=0.0,
-                upsell_message="",
-                credits_remaining=credits_left,
-                reports_remaining=reports_left,
-                credit_used=False,
-                credit_message="Análise pausada. Nenhum crédito consumido.",
-                plan=plan,
-                is_screenshot=True,
-                requires_confirmation=True,
-                screenshot_reason=result.get("screenshot_reason"),
-                thumbnail=thumbnail,
-            )
+        # Step removed: Confirmation flow is no longer used to improve performance.
 
         classificacao_origem = result.get("classificacao_origem")
         combined_verdict = result.get("combined_verdict", "")

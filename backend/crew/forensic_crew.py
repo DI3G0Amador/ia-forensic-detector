@@ -128,7 +128,7 @@ def run_forensic_crew(
         AgentReport(
             agent_name="Deepfake Analyst",
             score=forensic_data.get("deepfake_score", 0.0),
-            confidence=80 if forensic_data.get("deepfake_face_detected", False) else 0,
+            confidence=90 if forensic_data.get("deepfake_face_detected", False) else 0,
             explanation=_format_deepfake_explanation(forensic_data),
             raw_metrics={
                 "deepfake_score": forensic_data.get("deepfake_score", 0),
@@ -294,10 +294,10 @@ FFT Origem: {forensic_data.get("fft_origin", "?")} | FFT Edição: {forensic_dat
         tier_context = """SISTEMA DE PESOS DA MATRIZ 2D (TIER 2): A imagem é julgada pelo equilíbrio entre ORIGEM (de onde os pixels vieram) e INTEGRIDADE (o que foi feito com eles).
 PESOS DE IMPORTÂNCIA DO CONJUNTO:
 1. ORIGEM e INTEGRIDADE são eixos diferentes. Edição não prova IA; ausência de edição também não prova câmera real.
-2. PRNU/CFA/FFT/ELA ajudam a medir física e consistência, mas um único sinal favorável a câmera não basta para declarar 'Real' em casos limítrofes.
-3. ViT ML é evidência importante, porém falhas do modelo não devem ser reescritas como prova de autenticidade.
-4. DNA ESTATÍSTICO (Kurtosis, LBP, Entropia): Este é um 'booster' ortogonal que analisa a distribuição matemática dos pixels. Se 2+ sinais estatísticos convergirem numa zona de incerteza (score 0.4-0.65), você DEVE enfatizar que houve uma 'convergência matemática de anomalias' - isso é evidência forte de padrões sintéticos.
-OBRIGAÇÃO: Se a Matriz 2D indicar ambiguidade ou sinais conflitantes, descreva explicitamente a imagem como limítrofe/inconclusiva em origem técnica, mesmo respeitando o veredito oficial travado pelo motor."""
+2. MANIPULAÇÃO FACIAL (DEEPFAKE): Esta é uma das formas mais graves de manipulação. Se o Deepfake Analyst apontar score > 0.5, você DEVE priorizar isso no laudo, mesmo que outros sinais físicos sejam ambíguos.
+3. PRNU/CFA/FFT/ELA ajudam a medir física e consistência.
+4. ViT ML é evidência importante.
+5. DNA ESTATÍSTICO: Booster de anomalias estatísticas."""
 
     # Add statistical signals context if present
     stat_signals = forensic_data.get("stat_signals", [])
