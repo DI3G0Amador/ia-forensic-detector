@@ -323,27 +323,6 @@ export function ResultCard({ result, previewUrl }: ResultCardProps) {
                       transition={{ duration: 0.3 }}
                       className="w-full h-full object-contain"
                     />
-                  </AnimatePresence>
-                </div>
-                </div>
-                <div className="p-4 bg-[rgba(10,10,10,0.6)] backdrop-blur-sm border-t border-white/5">
-                  <div className="flex flex-wrap gap-2 justify-center">
-                    {tabs.map(tab => (
-                      <button
-                        key={tab.id}
-                        onClick={() => setActiveTab(tab.id)}
-                        className={`px-4 py-2 text-[0.6rem] font-bold uppercase tracking-widest rounded-lg border transition-all duration-300 ${activeTab === tab.id ? 'opacity-100' : 'opacity-40 grayscale hover:opacity-100 hover:grayscale-0'}`}
-                        style={{ 
-                          color: tab.color, 
-                          borderColor: activeTab === tab.id ? tab.color : 'rgba(255,255,255,0.05)', 
-                          background: activeTab === tab.id ? `${tab.color}15` : 'rgba(255,255,255,0.02)',
-                          boxShadow: activeTab === tab.id ? `0 0 15px ${tab.color}20` : 'none'
-                        }}
-                      >
-                        {tab.label}
-                      </button>
-                    ))}
-                  </div>
                 </div>
               </div>
             </motion.div>
