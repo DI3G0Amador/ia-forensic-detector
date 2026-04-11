@@ -265,46 +265,50 @@ export function ResultCard({ result, previewUrl }: ResultCardProps) {
     <motion.div className="space-y-6" variants={containerVariants} initial="hidden" animate="visible">
       <DeepfakeSection result={result} />
 
-      {/* Header com Dual Gauge */}
-      <motion.div variants={itemVariants} className="card p-6 md:p-8 bg-gradient-to-br from-[var(--color-bg-elevated)] to-[var(--color-bg-secondary)] border-b-2 border-accent-glow">
-        <div className="flex flex-col md:flex-row items-center gap-10">
-          <div className="flex gap-6 shrink-0">
-            {/* Gauge de Origem (IA) */}
-            <div className="flex flex-col items-center">
-              <div className="relative">
-                <svg width="120" height="120" className="-rotate-90">
-                  <circle cx="60" cy="60" r="50" fill="none" stroke="var(--color-border-default)" strokeWidth="4" strokeOpacity="0.3" />
+          {/* Single Focused Result Header */}
+          <div className="flex flex-col items-center justify-center py-8 gap-8 border-b border-[var(--color-border-subtle)] bg-[rgba(255,255,255,0.01)]">
+            <div className="relative">
+              {/* Gauge de Acurácia Global */}
+              <div className="relative w-40 h-40">
+                <svg className="w-full h-full rotate-[-90deg]">
                   <circle
-                    cx="60" cy="60" r="50" fill="none" stroke={getScoreColor(result.source_score || 0)} strokeWidth="5" strokeLinecap="round"
-                    strokeDasharray={2 * Math.PI * 50} strokeDashoffset={2 * Math.PI * 50 - ((result.source_score || 0) * 2 * Math.PI * 50)}
-                    className="gauge-circle"
-                    style={{ filter: `drop-shadow(0 0 4px ${getScoreColor(result.source_score || 0)})` } as any}
+                    cx="80"
+                    cy="80"
+                    r="72"
+                    fill="none"
+                    stroke="rgba(255,255,255,0.03)"
+                    strokeWidth="12"
+                  />
+                  <motion.circle
+                    cx="80"
+                    cy="80"
+                    r="72"
+                    fill="none"
+                    stroke={style.color}
+                    strokeWidth="12"
+                    strokeDasharray={452.39}
+                    initial={{ strokeDashoffset: 452.39 }}
+                    animate={{ strokeDashoffset: 452.39 - (452.39 * (result.ia_probability_percent / 100)) }}
+                    transition={{ duration: 1.5, ease: "easeOut" }}
+                    strokeLinecap="round"
+                    className="filter drop-shadow-[0_0_8px_var(--color-accent)]"
                   />
                 </svg>
-                <div className="absolute inset-0 flex items-center justify-center flex-col">
-                  <span className="text-xl font-bold" style={{ color: getScoreColor(result.source_score || 0) }}>{sourcePercent}%</span>
+                <div className="absolute inset-0 flex flex-col items-center justify-center">
+                  <span className="text-4xl font-black tracking-tight" style={{ color: style.color }}>
+                    {result.ia_probability_percent.toFixed(0)}%
+                  </span>
+                  <span className="text-[0.6rem] uppercase tracking-[0.2em] font-bold text-[var(--color-text-muted)]">
+                    Acurácia Global
+                  </span>
                 </div>
               </div>
-              <span className="text-[0.6rem] mt-2 font-bold uppercase tracking-wider text-[var(--color-text-muted)]">Origem IA</span>
             </div>
 
-            {/* Gauge de Integridade (Edição) */}
-            <div className="flex flex-col items-center">
-              <div className="relative">
-                <svg width="120" height="120" className="-rotate-90">
-                  <circle cx="60" cy="60" r="50" fill="none" stroke="var(--color-border-default)" strokeWidth="4" strokeOpacity="0.3" />
-                  <circle
-                    cx="60" cy="60" r="50" fill="none" stroke={getScoreColor(result.tampering_score || 0)} strokeWidth="5" strokeLinecap="round"
-                    strokeDasharray={2 * Math.PI * 50} strokeDashoffset={2 * Math.PI * 50 - ((result.tampering_score || 0) * 2 * Math.PI * 50)}
-                    className="gauge-circle"
-                    style={{ filter: `drop-shadow(0 0 4px ${getScoreColor(result.tampering_score || 0)})` } as any}
-                  />
-                </svg>
-                <div className="absolute inset-0 flex items-center justify-center flex-col">
-                  <span className="text-xl font-bold" style={{ color: getScoreColor(result.tampering_score || 0) }}>{tamperingPercent}%</span>
-                </div>
-              </div>
-              <span className="text-[0.6rem] mt-2 font-bold uppercase tracking-wider text-[var(--color-text-muted)]">Edição</span>
+            {/* Veredito Final (SELO PREMIUM) */}
+            <div className={`forensic-seal ${style.seal}`}>
+               <style.icon className="w-5 h-5" />
+               <span>{style.label}</span>
             </div>
           </div>
 
