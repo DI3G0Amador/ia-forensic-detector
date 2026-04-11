@@ -18,18 +18,29 @@ function getScoreColor(score: number) {
 function getClassificationStyle(classification: string, absoluteTrigger?: string | null) {
   const normalized = (classification || '').toLowerCase()
   if (!classification) {
-    return { badge: 'badge-incerto', color: 'var(--color-warning)', icon: HelpCircle, label: 'Incerto' }
+    return { badge: 'badge-incerto', seal: 'seal-warning', color: 'var(--color-warning)', icon: HelpCircle, label: 'Incerto' }
   }
   
   if (absoluteTrigger) {
     let label = classification
-    if (absoluteTrigger === 'immunity') label = 'Real (Autenticidade de Hardware)'
-    if (absoluteTrigger === 'anatomy') label = 'IA (Aberrações Biológicas)'
-    if (absoluteTrigger === 'cmfd') label = 'IA (Clonagem/Photoshop Detectado)'
-    if (absoluteTrigger === 'deepfake') label = 'Manipulação Facial (Face Swap)'
+    let seal = 'seal-ia'
+    if (absoluteTrigger === 'immunity') {
+      label = 'Real (Hardware)'
+      seal = 'seal-real'
+    } else if (absoluteTrigger === 'anatomy') {
+      label = 'IA (Biométrico)'
+      seal = 'seal-ia'
+    } else if (absoluteTrigger === 'cmfd') {
+      label = 'IA (Clonagem)'
+      seal = 'seal-ia'
+    } else if (absoluteTrigger === 'deepfake') {
+      label = 'Manipulação Facial'
+      seal = 'seal-deepfake'
+    }
     
     return { 
       badge: 'badge-absolute', 
+      seal,
       color: absoluteTrigger === 'immunity' ? 'var(--color-success)' : 'var(--color-danger)', 
       icon: absoluteTrigger === 'immunity' ? ShieldCheck : ShieldAlert, 
       label 
@@ -37,15 +48,15 @@ function getClassificationStyle(classification: string, absoluteTrigger?: string
   }
 
   if (normalized.includes('photoshop') || normalized.includes('manipulação') || normalized.includes('editada')) {
-    return { badge: 'badge-ia', color: 'var(--color-danger)', icon: Scissors, label: classification }
+    return { badge: 'badge-ia', seal: 'seal-warning', color: 'var(--color-warning)', icon: Scissors, label: classification }
   }
   if (normalized.includes('ia')) {
-    return { badge: 'badge-ia', color: 'var(--color-danger)', icon: ShieldAlert, label: classification }
+    return { badge: 'badge-ia', seal: 'seal-ia', color: 'var(--color-danger)', icon: ShieldAlert, label: classification }
   }
   if (normalized.includes('real') || normalized.includes('proveniência')) {
-    return { badge: 'badge-real', color: 'var(--color-success)', icon: ShieldCheck, label: classification }
+    return { badge: 'badge-real', seal: 'seal-real', color: 'var(--color-success)', icon: ShieldCheck, label: classification }
   }
-  return { badge: 'badge-incerto', color: 'var(--color-warning)', icon: HelpCircle, label: classification || 'Incerto' }
+  return { badge: 'badge-incerto', seal: 'seal-warning', color: 'var(--color-warning)', icon: HelpCircle, label: classification || 'Incerto' }
 }
 
 function getCombinedVerdictStyle(verdict?: string | null) {
@@ -299,55 +310,25 @@ export function ResultCard({ result, previewUrl }: ResultCardProps) {
 
           <div className="flex-1 text-center md:text-left">
             <div className="flex flex-wrap items-center justify-center md:justify-start gap-4 mb-4">
-              <div className="flex items-center gap-2">
-                <Icon className="w-6 h-6" style={{ color: style.color }} />
-                <span className={style.badge}>{style.label}</span>
-              </div>
-              {result.combined_verdict && (
-                <div
-                  className="px-3 py-1 rounded-full text-[0.65rem] font-bold border"
-                  style={{
-                    color: combinedStyle.color,
-                    borderColor: combinedStyle.border,
-                    background: `${combinedStyle.color}15`,
-                  }}
-                >
-                  {combinedStyle.badge}: {result.combined_verdict}
-                </div>
-              )}
-              <div className="hidden md:block w-px h-6 bg-white/10" />
-              <div className={`px-3 py-1 rounded-full text-[0.65rem] font-bold border ${result.credit_used ? 'bg-amber-500/10 text-amber-500 border-amber-500/20' : 'bg-blue-500/10 text-blue-500 border-blue-500/20'}`}>
+              <div className={`px-4 py-1.5 rounded-full text-[0.7rem] font-bold border flex items-center gap-2 ${result.credit_used ? 'bg-amber-500/10 text-amber-500 border-amber-500/20' : 'bg-blue-500/10 text-blue-500 border-blue-500/20'}`}>
+                <Zap className="w-3.5 h-3.5" />
                 {result.credit_message} ({result.credits_remaining} restantes)
               </div>
             </div>
             
-            <p className="text-base font-medium mb-2 text-[var(--color-text-primary)]">Leitura Principal da Matriz 2D</p>
-            <p className="text-lg font-semibold mb-2" style={{ color: combinedStyle.color }}>{matrixHeadline}</p>
-            <p className="text-sm leading-relaxed text-[var(--color-text-secondary)] opacity-90">{matrixSummary}</p>
+            <p className="text-xl font-bold mb-3 tracking-tight" style={{ color: style.color }}>{matrixHeadline}</p>
+            <p className="text-sm leading-relaxed text-[var(--color-text-secondary)] opacity-95 max-w-2xl">{matrixSummary}</p>
+            
             {result.classification && result.classification !== matrixHeadline && (
-              <p className="text-[0.72rem] mt-3 text-[var(--color-text-muted)]">
-                Veredito operacional do motor: <span className="font-semibold text-[var(--color-text-primary)]">{result.classification}</span>
+              <p className="text-[0.68rem] mt-4 font-medium text-[var(--color-text-muted)] uppercase tracking-wider">
+                Motor Forense: <span className="text-[var(--color-text-primary)]">{result.classification}</span>
               </p>
             )}
           </div>
         </div>
       </motion.div>
 
-      {/* Matriz 2D */}
-      {(result.source_score !== undefined || result.tampering_score !== undefined) && (
-        <motion.div variants={itemVariants} className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="card p-5 border-l-4" style={{ borderColor: (result.source_score || 0) > 0.65 ? 'var(--color-danger)' : (result.source_score || 0) < 0.35 ? 'var(--color-success)' : 'var(--color-warning)' }}>
-            <h4 className="text-[0.65rem] font-bold uppercase tracking-wider text-[var(--color-text-muted)] mb-1">Eixo de Origem</h4>
-            <p className="text-lg font-bold">{result.classificacao_origem || 'Indefinida'}</p>
-            <p className="text-sm text-[var(--color-text-muted)] mt-1">Score: {(result.source_score * 100).toFixed(1)}%</p>
-          </div>
-          <div className="card p-5 border-l-4" style={{ borderColor: (result.tampering_score || 0) > 0.60 ? 'var(--color-danger)' : (result.tampering_score || 0) < 0.30 ? 'var(--color-success)' : 'var(--color-warning)' }}>
-            <h4 className="text-[0.65rem] font-bold uppercase tracking-wider text-[var(--color-text-muted)] mb-1">Eixo de Integridade</h4>
-            <p className="text-lg font-bold">{result.classificacao_integridade || 'Indefinida'}</p>
-            <p className="text-sm text-[var(--color-text-muted)] mt-1">Score: {(result.tampering_score * 100).toFixed(1)}%</p>
-          </div>
-        </motion.div>
-      )}
+      {/* Note: Matrix 2D sub-cards removed to focus on global result as requested */}
 
       {/* Sinais de decisão do motor */}
       {hasDecisionSignals && (
@@ -485,39 +466,15 @@ export function ResultCard({ result, previewUrl }: ResultCardProps) {
                 <m.icon className="w-3.5 h-3.5" style={{ color: 'var(--color-accent)' }} />
                 <span className="text-[0.65rem] font-bold uppercase tracking-wider text-[var(--color-text-muted)]">{m.label}</span>
               </div>
-              <p className="text-lg font-bold font-mono text-[var(--color-text-primary)]">{m.value}</p>
+              <p className="text-sm font-bold text-[var(--color-text-primary)]">
+                {/* Ocultamos porcentagens técnicas aqui para evitar confusão com o score global */}
+                {m.label === 'Dimensões' || m.label === 'Grades FFT' ? m.value : 'Analisado'}
+              </p>
             </div>
           ))}
         </div>
 
-        {(result.ela_origin !== undefined || result.fft_origin !== undefined || result.export_like_score !== undefined) && (
-          <div className="mt-5 grid grid-cols-1 md:grid-cols-3 gap-3">
-            {result.ela_origin !== undefined && (
-              <div className="rounded-xl border p-4" style={{ borderColor: 'var(--color-border-subtle)', background: 'rgba(255,255,255,0.02)' }}>
-                <p className="text-[0.62rem] font-bold uppercase tracking-[0.22em] text-[var(--color-text-muted)] mb-1">ELA Origem / Edição</p>
-                <p className="text-sm font-mono text-[var(--color-text-primary)]">
-                  {(result.ela_origin * 100).toFixed(1)}% / {(result.ela_tampering * 100).toFixed(1)}%
-                </p>
-              </div>
-            )}
-            {result.fft_origin !== undefined && (
-              <div className="rounded-xl border p-4" style={{ borderColor: 'var(--color-border-subtle)', background: 'rgba(255,255,255,0.02)' }}>
-                <p className="text-[0.62rem] font-bold uppercase tracking-[0.22em] text-[var(--color-text-muted)] mb-1">FFT Origem / Edição</p>
-                <p className="text-sm font-mono text-[var(--color-text-primary)]">
-                  {(result.fft_origin * 100).toFixed(1)}% / {(result.fft_tampering * 100).toFixed(1)}%
-                </p>
-              </div>
-            )}
-            {result.export_like_score !== undefined && result.export_like_score !== null && (
-              <div className="rounded-xl border p-4" style={{ borderColor: 'var(--color-border-subtle)', background: 'rgba(255,255,255,0.02)' }}>
-                <p className="text-[0.62rem] font-bold uppercase tracking-[0.22em] text-[var(--color-text-muted)] mb-1">Export Prior</p>
-                <p className="text-sm font-mono text-[var(--color-text-primary)]">
-                  {(result.export_like_score * 100).toFixed(0)}%
-                </p>
-              </div>
-            )}
-          </div>
-        )}
+        {/* Secondary Technical Rows removed to focus on global result */}
       </motion.div>
 
       {/* Laudo do Supervisor */}
