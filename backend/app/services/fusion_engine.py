@@ -325,39 +325,58 @@ class FusionEngine:
         else:
             classification = "Proveniência Real"
 
-        # 5. Gatilhos Absolutos (Sobrescrevem tudo)
+        # 5. Gatilhos Absolutos (Sobrescrevem tudo e travam a classificação)
         if metrics.has_immunity_seal:
             classification = "Real (Autenticidade de Hardware)"
             absolute_trigger = "immunity"
             fake_score = 0.05
+            class_origem = "Foto Real (Ruído de Sensor Detectado)"
 
-        # REGRA NOVA: Só permitimos Gatilho de Clonagem Travado em imagens 'limpas' (Não prints)
         if metrics.cmfd_features > 10 and not is_dirty:
             classification = "Fraude Digital (Clonagem Detectada)"
             absolute_trigger = "cmfd"
             fake_score = max(fake_score, 0.85)
+            class_origem = "Conteúdo Sintético (IA)"
 
         if metrics.iris_error > 35.0:
             classification = "IA (Anomalia Biológica)"
             absolute_trigger = "anatomy"
             fake_score = max(fake_score, 0.95)
+            class_origem = "Conteúdo Sintético (IA)"
 
-        # Sprint 13: Assinatura de IA conhecida (Trigger Absoluto)
         if metrics.known_ai_signature:
             classification = f"IA Detectada ({metrics.known_ai_signature})"
             absolute_trigger = "signature"
             fake_score = max(fake_score, 0.99)
+            class_origem = "Conteúdo Sintético (IA)"
             if f"Assinatura: {metrics.known_ai_signature}" not in dominant_signals:
                 dominant_signals.insert(0, f"Assinatura: {metrics.known_ai_signature}")
+
+        if deepfake_score > 0.85:
+            absolute_trigger = "deepfake"
+            classification = "Manipulação Facial (Deepfake)"
+            fake_score = max(fake_score, 0.95)
+            class_origem = "Conteúdo Sintético (IA)"
 
         # Registro de sinais suprimidos (para transparência no dashboard)
         for sig, val in m.items():
             if val < 0.5:
                 suppressed_signals.append(f"{sig} (context-suppressed)")
 
+        # Forçar Veredito Combinado a usar a classificação se for IA absoluta
         combined_verdict, combined_summary = build_combined_verdict(
             class_origem, class_integridade
         )
+
+        # Refinamento final do Veredito para UI (Diego's request)
+        if absolute_trigger and absolute_trigger != "immunity":
+            combined_verdict = classification
+            if absolute_trigger == "signature":
+                combined_summary = f"A imagem contém assinaturas digitais explícitas de geração por {metrics.known_ai_signature}."
+            elif absolute_trigger == "anatomy":
+                combined_summary = "Anomalias biométricas detectadas (padrão de íris e geometria facial) são incompatíveis com fotos reais."
+            elif absolute_trigger == "deepfake":
+                combined_summary = "Evidências críticas de manipulação facial (Face Swap) detectadas via redes neurais forenses."
 
         return FusionResult(
             fake_score=round(float(fake_score), 4),

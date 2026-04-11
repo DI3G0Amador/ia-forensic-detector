@@ -264,20 +264,23 @@ export function ResultCard({ result, previewUrl }: ResultCardProps) {
       <motion.div variants={itemVariants} className="card p-4 md:p-6 bg-gradient-to-br from-[var(--color-bg-elevated)] to-[var(--color-bg-secondary)] border-b-2 border-accent-glow">
         <div className="flex flex-col md:flex-row items-center gap-6 md:gap-10">
           {/* Compact Accurracy Gauge */}
-          <div className="relative w-24 h-24 shrink-0">
-            <svg className="w-full h-full rotate-[-90deg]">
+          <div className="relative w-28 h-28 shrink-0 flex items-center justify-center">
+            {/* Subtle radial glow to replace the square look */}
+            <div className="absolute inset-0 bg-[var(--color-accent)] opacity-[0.03] blur-2xl rounded-full" />
+            
+            <svg className="w-24 h-24 rotate-[-90deg] relative z-10">
               <circle cx="48" cy="48" r="42" fill="none" stroke="rgba(255,255,255,0.03)" strokeWidth="6" />
               <motion.circle
-                cx="48" cy="48" r="42" fill="none" stroke={style.color} strokeWidth="7"
+                cx="48" cy="48" r="42" fill="none" stroke={style.color} strokeWidth="8"
                 strokeDasharray={263.89} initial={{ strokeDashoffset: 263.89 }}
                 animate={{ strokeDashoffset: 263.89 - (263.89 * (result.ia_probability_percent / 100)) }}
                 transition={{ duration: 1.5, ease: "easeOut" }}
                 strokeLinecap="round"
-                className="filter drop-shadow-[0_0_6px_var(--color-accent)]"
+                className="filter drop-shadow-[0_0_8px_var(--color-accent)]"
               />
             </svg>
-            <div className="absolute inset-0 flex flex-col items-center justify-center">
-              <span className="text-xl font-black tracking-tight" style={{ color: style.color }}>
+            <div className="absolute inset-0 flex flex-col items-center justify-center z-20">
+              <span className="text-2xl font-black tracking-tighter" style={{ color: style.color }}>
                 {result.ia_probability_percent.toFixed(0)}%
               </span>
             </div>
@@ -289,14 +292,17 @@ export function ResultCard({ result, previewUrl }: ResultCardProps) {
                 <style.icon className="w-4 h-4" />
                 <span>{style.label}</span>
               </div>
-              <div className={`px-3 py-1 rounded-full text-[0.6rem] font-bold border flex items-center gap-2 ${result.credit_used ? 'bg-amber-500/10 text-amber-500 border-amber-500/20' : 'bg-blue-500/10 text-blue-500 border-blue-500/20'}`}>
+              <div className={`px-3 py-1 rounded-full text-[0.6rem] font-bold border flex items-center gap-2 ${result.credit_used ? 'bg-amber-500/10 text-amber-500 border-amber-500/20 shadow-[0_0_10px_rgba(245,158,11,0.1)]' : 'bg-blue-500/10 text-blue-500 border-blue-500/20'}`}>
                 <Zap className="w-3 h-3" />
-                {result.credit_message}
+                <span>{result.credit_message}</span>
+                {result.credits_remaining !== undefined && (
+                  <span className="opacity-60 border-l border-current pl-2 ml-1">Saldo: {result.credits_remaining}</span>
+                )}
               </div>
             </div>
 
-            <h2 className="text-lg font-bold tracking-tight mb-1" style={{ color: style.color }}>{matrixHeadline}</h2>
-            <p className="text-xs leading-relaxed text-[var(--color-text-secondary)] opacity-90 max-w-3xl line-clamp-2 md:line-clamp-none">{matrixSummary}</p>
+            <h2 className="text-2xl font-black tracking-tight mb-1 uppercase" style={{ color: style.color }}>{matrixHeadline}</h2>
+            <p className="text-sm leading-relaxed text-[var(--color-text-secondary)] font-medium max-w-3xl line-clamp-2 md:line-clamp-none">{matrixSummary}</p>
           </div>
         </div>
       </motion.div>
