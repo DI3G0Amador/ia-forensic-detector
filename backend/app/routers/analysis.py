@@ -163,16 +163,22 @@ async def analyze_endpoint(
             t_forensic = perf_counter()
             try:
                 async with asyncio_timeout(
-                    45
-                ):  # 45 second timeout for forensic analysis
+                    90
+                ):  # 90 second timeout for forensic analysis (larger images)
                     result = await asyncio.to_thread(
                         analyze_image, image_bytes, allow_screenshot
                     )
             except asyncio.TimeoutError:
-                logger.error("Timeout na análise forense após 45s")
+                logger.error("Timeout na análise forense após 90s")
                 raise HTTPException(
                     status_code=504,
-                    detail="A análise está levando mais tempo que o esperado devido ao tamanho da imagem ou alta carga no servidor. Tente novamente com uma imagem menor ou aguarde alguns instantes.",
+                    detail="A análise está levando mais tempo que o esperado. A imagem pode ser muito grande ou o servidor está sobrecarregado. Tente uma imagem menor (até 10MB).",
+                )
+            except Exception as e:
+                logger.error(f"Erro na análise forense: {e}")
+                raise HTTPException(
+                    status_code=500,
+                    detail=f"Erro ao processar a imagem: {str(e)}",
                 )
             timing_ms["forensic"] = (perf_counter() - t_forensic) * 1000
 
@@ -247,7 +253,7 @@ async def analyze_endpoint(
         agent_reports_data = None
         t_crew = perf_counter()
         try:
-            async with asyncio_timeout(30):  # 30 second timeout for LLM
+            async with asyncio_timeout(60):  # 60 second timeout for LLM
                 verdict, agent_reports_data = await asyncio.to_thread(
                     run_forensic_crew, result, image_bytes
                 )
