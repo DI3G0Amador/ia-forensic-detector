@@ -48,6 +48,12 @@ class AnalysisResponse(BaseModel):
     fake_score: float = Field(
         ..., description="Score matemático final da fusão híbrida (0-1)"
     )
+    cmfd_features: Optional[int] = Field(
+        None, description="Quantidade de evidências de clonagem detectadas pelo CMFD"
+    )
+    anatomy_score: Optional[float] = Field(
+        None, description="Score biométrico de anomalia anatômica (0.0-1.0)"
+    )
 
     # Visuais e Evidências
     ela_heatmap_full: Optional[str] = Field(

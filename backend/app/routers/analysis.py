@@ -254,6 +254,8 @@ async def analyze_endpoint(
             cfa_grad=result.get("cfa_grad", 0.0),
             ml_score=result.get("ml_score", 0.0),
             fake_score=fake_score,
+            cmfd_features=result.get("cmfd_features"),
+            anatomy_score=result.get("anatomy_score"),
             ela_heatmap_full=result.get("ela_heatmap_full", ""),
             # Fase 2: FFT com Hough + PRNU com Variância
             fft_heatmap=result.get("fft_heatmap", ""),

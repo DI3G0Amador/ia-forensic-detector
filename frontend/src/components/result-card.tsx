@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { motion, type Variants, AnimatePresence } from 'framer-motion'
 import type { AnalysisResponse } from '@/types/analysis'
-import { ShieldAlert, ShieldCheck, HelpCircle, Zap, Activity, BarChart3, Maximize, Scissors, FileDown, ScanEye, Waves, MoveUpRight, Radar, ShieldOff, Crop, Sparkles, UserCog } from 'lucide-react'
+import { ShieldAlert, ShieldCheck, HelpCircle, Zap, Activity, BarChart3, Scissors, FileDown, ScanEye, Waves, MoveUpRight, Radar, ShieldOff, Crop, Sparkles, UserCog } from 'lucide-react'
 import { DownloadModal } from './download-modal'
 
 interface ResultCardProps {
@@ -13,6 +13,14 @@ function getScoreColor(score: number) {
   if (score < 0.33) return 'var(--color-success)'
   if (score < 0.60) return 'var(--color-warning)'
   return 'var(--color-danger)'
+}
+
+function getPercentColor(percent: number) {
+  return getScoreColor(percent / 100)
+}
+
+function formatPercent(score?: number | null, digits = 0) {
+  return `${((score ?? 0) * 100).toFixed(digits)}%`
 }
 
 function getClassificationStyle(classification: string, absoluteTrigger?: string | null) {
@@ -59,30 +67,10 @@ function getClassificationStyle(classification: string, absoluteTrigger?: string
   return { badge: 'badge-incerto', seal: 'seal-warning', color: 'var(--color-warning)', icon: HelpCircle, label: classification || 'Incerto' }
 }
 
-function getCombinedVerdictStyle(verdict?: string | null) {
-  if (!verdict) {
-    return { color: 'var(--color-warning)', border: 'var(--color-warning)', badge: 'Leitura Matricial' }
-  }
-
-  if (verdict.includes('Origem IA')) {
-    return { color: 'var(--color-danger)', border: 'var(--color-danger)', badge: 'Leitura Matricial' }
-  }
-
-  if (verdict.includes('Origem Incerta')) {
-    return { color: 'var(--color-warning)', border: 'var(--color-warning)', badge: 'Leitura Matricial' }
-  }
-
-  if (verdict.includes('Manipulada') || verdict.includes('Edição')) {
-    return { color: 'var(--color-warning)', border: 'var(--color-warning)', badge: 'Leitura Matricial' }
-  }
-
-  return { color: 'var(--color-success)', border: 'var(--color-success)', badge: 'Leitura Matricial' }
-}
-
 function DeepfakeSection({ result }: { result: AnalysisResponse }) {
-  if (result.deepfake_score === undefined || (result.deepfake_score < 0.1 && !result.deepfake_face_detected)) return null
+  if (result.deepfake_score == null || (result.deepfake_score < 0.1 && !result.deepfake_face_detected)) return null
   
-  const score = result.deepfake_score || 0
+  const score = result.deepfake_score ?? 0
   const isHighRisk = score > 0.5
   
   return (
@@ -160,20 +148,21 @@ export function ResultCard({ result, previewUrl }: ResultCardProps) {
   const [activeTab, setActiveTab] = useState<'original' | 'ela' | 'prnu'>('original')
   
   const style = getClassificationStyle(result.classification, result.absolute_trigger)
-  const combinedStyle = getCombinedVerdictStyle(result.combined_verdict)
-  const Icon = style.icon
-
-  // Calcular percentages reais dos scores principais para exibição
-  const sourcePercent = ((result.source_score ?? result.ml_score ?? 0) * 100).toFixed(0)
-  const tamperingPercent = ((result.tampering_score ?? result.ela_tampering ?? 0) * 100).toFixed(0)
-  const fakePercent = ((result.fake_score ?? result.ia_probability_percent / 100) * 100).toFixed(0)
+  const probabilityColor = getPercentColor(result.ia_probability_percent)
+  const sourceScore = result.source_score ?? 0
+  const tamperingScore = result.tampering_score ?? 0
+  const sourceColor = getScoreColor(sourceScore)
+  const tamperingColor = getScoreColor(tamperingScore)
+  const hasMatrix = result.source_score != null || result.tampering_score != null || !!result.classificacao_origem || !!result.classificacao_integridade
+  const hasStatSection = result.stat_entropy != null || result.stat_kurtosis != null || result.stat_skewness != null
+  const signatureBadge = result.known_ai_signature?.trim()
 
   const metrics = [
     {
-      label: 'Nível ELA',
-      value: formatMetricValue('ela_score', result.ela_score),
+      label: 'ELA Origem',
+      value: formatMetricValue('ela_score', result.ela_origin ?? result.ela_score),
       icon: Zap,
-      tooltip: 'Identifica "colagens" comparando a qualidade de compressão entre diferentes partes da imagem.',
+      tooltip: 'Mede a anomalia global de recompressão usada na leitura de origem da imagem. Valores maiores favorecem hipótese sintética.',
     },
     {
       label: 'Ruído Físico',
@@ -195,6 +184,15 @@ export function ResultCard({ result, previewUrl }: ResultCardProps) {
     },
   ]
 
+  if (result.ela_tampering != null) {
+    metrics.push({
+      label: 'ELA Integridade',
+      value: formatMetricValue('ela_tampering', result.ela_tampering),
+      icon: Scissors,
+      tooltip: 'Mede inconsistência local de compressão para encontrar regiões potencialmente editadas ou recompostas.',
+    })
+  }
+
   if (result.fft_lines_count !== undefined) {
     metrics.push({
       label: 'Grades FFT',
@@ -204,10 +202,28 @@ export function ResultCard({ result, previewUrl }: ResultCardProps) {
     })
   }
 
+  if (result.fft_origin != null) {
+    metrics.push({
+      label: 'FFT Origem',
+      value: formatPercent(result.fft_origin, 0),
+      icon: ScanEye,
+      tooltip: 'Placar espectral de origem. Quanto maior, mais o padrão de frequência se afasta de uma captura orgânica de câmera.',
+    })
+  }
+
+  if (result.fft_tampering != null) {
+    metrics.push({
+      label: 'FFT Integridade',
+      value: formatPercent(result.fft_tampering, 0),
+      icon: Scissors,
+      tooltip: 'Placar espectral de edição. Destaca redimensionamento, reamostragem e outros sinais de processamento digital.',
+    })
+  }
+
   if (result.laplace_anomaly_score !== undefined) {
     metrics.push({
       label: 'Bordas',
-      value: formatMetricValue('laplace_anomaly_score', result.laplace_anomaly_score),
+      value: formatMetricValue('laplace_anomaly_score', result.laplace_anomaly_score ?? 0),
       icon: Waves,
       tooltip: 'Analisa a nitidez das bordas. A IA tende a criar bordas artificialmente "duras" ou com processamento excessivo de contraste.',
     })
@@ -216,16 +232,34 @@ export function ResultCard({ result, previewUrl }: ResultCardProps) {
   if (result.rotation_stress_score !== undefined) {
     metrics.push({
       label: 'Rotação',
-      value: formatMetricValue('rotation_stress_score', result.rotation_stress_score),
+      value: formatMetricValue('rotation_stress_score', result.rotation_stress_score ?? 0),
       icon: MoveUpRight,
       tooltip: 'Detecta se partes da imagem foram giradas ou esticadas. É uma prova física de que a foto passou por um software de edição.',
+    })
+  }
+
+  if (result.cmfd_features !== undefined) {
+    metrics.push({
+      label: 'Clonagem CMFD',
+      value: String(result.cmfd_features ?? 0),
+      icon: Scissors,
+      tooltip: 'Quantidade de correspondências de regiões clonadas. Valores altos indicam cópia e cola dentro da própria imagem.',
+    })
+  }
+
+  if (result.anatomy_score !== undefined) {
+    metrics.push({
+      label: 'Biometria',
+      value: formatMetricValue('anatomy_score', result.anatomy_score ?? 0),
+      icon: UserCog,
+      tooltip: 'Score de anomalia biométrica facial. Valores altos reforçam inconsistências anatômicas incompatíveis com fotografia real.',
     })
   }
 
   if (result.lbp_variance !== undefined) {
     metrics.push({
       label: 'DNA Estatístico',
-      value: result.lbp_variance.toFixed(2),
+      value: (result.lbp_variance ?? 0).toFixed(2),
       icon: Sparkles,
       tooltip: 'Analisa a micro-textura e a distribuição matemática dos pixels. IAs apresentam padrões de "limpeza" estatística não naturais.',
     })
@@ -234,9 +268,18 @@ export function ResultCard({ result, previewUrl }: ResultCardProps) {
   if (result.deepfake_score !== undefined && result.deepfake_face_detected) {
     metrics.push({
       label: 'Face Swap',
-      value: formatMetricValue('deepfake_score', result.deepfake_score),
+      value: formatMetricValue('deepfake_score', result.deepfake_score ?? 0),
       icon: UserCog,
       tooltip: 'Detecção de manipulação facial (deepfake/face swap). Analisa bordas, crominância e textura da face.',
+    })
+  }
+
+  if (result.export_like_score != null) {
+    metrics.push({
+      label: 'Canvas Sintético',
+      value: formatPercent(result.export_like_score, 0),
+      icon: Crop,
+      tooltip: 'Prior fraco para arquivos com perfil típico de exportação sintética, como PNGs grandes com dimensões em grade.',
     })
   }
 
@@ -266,21 +309,21 @@ export function ResultCard({ result, previewUrl }: ResultCardProps) {
           {/* Compact Accurracy Gauge */}
           <div className="relative w-28 h-28 shrink-0 flex items-center justify-center">
             {/* Subtle radial glow to replace the square look */}
-            <div className="absolute inset-0 bg-[var(--color-accent)] opacity-[0.03] blur-2xl rounded-full" />
+            <div className="absolute inset-[18%] rounded-full blur-xl" style={{ background: probabilityColor, opacity: 0.08 }} />
             
             <svg className="w-24 h-24 rotate-[-90deg] relative z-10">
               <circle cx="48" cy="48" r="42" fill="none" stroke="rgba(255,255,255,0.03)" strokeWidth="6" />
               <motion.circle
-                cx="48" cy="48" r="42" fill="none" stroke={style.color} strokeWidth="8"
+                cx="48" cy="48" r="42" fill="none" stroke={probabilityColor} strokeWidth="8"
                 strokeDasharray={263.89} initial={{ strokeDashoffset: 263.89 }}
                 animate={{ strokeDashoffset: 263.89 - (263.89 * (result.ia_probability_percent / 100)) }}
                 transition={{ duration: 1.5, ease: "easeOut" }}
                 strokeLinecap="round"
-                className="filter drop-shadow-[0_0_8px_var(--color-accent)]"
+                style={{ filter: `drop-shadow(0 0 4px ${probabilityColor})` }}
               />
             </svg>
             <div className="absolute inset-0 flex flex-col items-center justify-center z-20">
-              <span className="text-2xl font-black tracking-tighter" style={{ color: style.color }}>
+              <span className="text-2xl font-black tracking-tighter" style={{ color: probabilityColor }}>
                 {result.ia_probability_percent.toFixed(0)}%
               </span>
             </div>
@@ -303,9 +346,48 @@ export function ResultCard({ result, previewUrl }: ResultCardProps) {
 
             <h2 className="text-2xl font-black tracking-tight mb-1 uppercase" style={{ color: style.color }}>{matrixHeadline}</h2>
             <p className="text-sm leading-relaxed text-[var(--color-text-secondary)] font-medium max-w-3xl line-clamp-2 md:line-clamp-none">{matrixSummary}</p>
+            {signatureBadge && (
+              <div className="mt-3 inline-flex items-center gap-2 rounded-full border px-3 py-1 text-[0.68rem] font-semibold"
+                style={{ background: 'rgba(244,63,94,0.08)', borderColor: 'rgba(244,63,94,0.22)', color: 'var(--color-danger)' }}>
+                <ShieldAlert className="w-3.5 h-3.5" />
+                <span>Assinatura detectada: {signatureBadge}</span>
+              </div>
+            )}
           </div>
         </div>
       </motion.div>
+
+      {hasMatrix && (
+        <motion.div variants={itemVariants} className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="card p-5 border-l-4" style={{ borderLeftColor: sourceColor }}>
+            <div className="flex items-center justify-between gap-3 mb-3">
+              <div>
+                <p className="text-[0.68rem] font-bold uppercase tracking-[0.22em] text-[var(--color-text-muted)]">Matriz 2D: Origem</p>
+                <h4 className="text-lg font-black" style={{ color: sourceColor }}>{formatPercent(sourceScore)}</h4>
+              </div>
+              <div className="text-right">
+                <p className="text-[0.65rem] uppercase tracking-[0.18em] text-[var(--color-text-muted)]">Classificação</p>
+                <p className="text-sm font-semibold text-[var(--color-text-primary)]">{result.classificacao_origem || 'Não informado'}</p>
+              </div>
+            </div>
+            <p className="text-sm text-[var(--color-text-secondary)]">Placar de probabilidade de origem sintética usado pelo motor como um dos dois eixos principais da decisão.</p>
+          </div>
+
+          <div className="card p-5 border-l-4" style={{ borderLeftColor: tamperingColor }}>
+            <div className="flex items-center justify-between gap-3 mb-3">
+              <div>
+                <p className="text-[0.68rem] font-bold uppercase tracking-[0.22em] text-[var(--color-text-muted)]">Matriz 2D: Integridade</p>
+                <h4 className="text-lg font-black" style={{ color: tamperingColor }}>{formatPercent(tamperingScore)}</h4>
+              </div>
+              <div className="text-right">
+                <p className="text-[0.65rem] uppercase tracking-[0.18em] text-[var(--color-text-muted)]">Classificação</p>
+                <p className="text-sm font-semibold text-[var(--color-text-primary)]">{result.classificacao_integridade || 'Não informado'}</p>
+              </div>
+            </div>
+            <p className="text-sm text-[var(--color-text-secondary)]">Placar de manipulação digital baseado em clonagem, ELA local, rotação, FFT e reforço por deepfake quando aplicável.</p>
+          </div>
+        </motion.div>
+      )}
 
       {/* Main Split Grid (Desktop) */}
       <div className={`grid grid-cols-1 ${tabs.length > 1 ? 'lg:grid-cols-2' : ''} gap-6`}>
@@ -359,11 +441,11 @@ export function ResultCard({ result, previewUrl }: ResultCardProps) {
         <div className="space-y-6">
           <motion.div variants={itemVariants} className="card p-6 h-full">
             <h3 className="text-sm font-semibold mb-6 text-[var(--color-text-secondary)] flex items-center gap-2">
-              <Activity className="w-4 h-4" /> Métricas Técnicas por Agente
+              <Activity className="w-4 h-4" /> Evidências Técnicas do Motor
             </h3>
             <div className="grid grid-cols-2 gap-3">
               {metrics.map((m) => (
-                <div key={m.label} className="metric-card p-4 hover:bg-white/[0.02] transition-colors border-white/[0.03]">
+                <div key={m.label} className="metric-card p-4 hover:bg-white/[0.02] transition-colors border-white/[0.03] tooltip-wrapper" title={m.tooltip}>
                   <div className="flex items-center gap-2 mb-2">
                     <div className="p-1.5 rounded bg-white/5">
                       <m.icon className="w-4 h-4" style={{ color: 'var(--color-accent)' }} />
@@ -373,12 +455,41 @@ export function ResultCard({ result, previewUrl }: ResultCardProps) {
                   <p className="text-xl font-black tracking-tight" style={{ color: m.value.includes('%') ? 'var(--color-text-primary)' : 'var(--color-accent)' }}>
                     {m.value}
                   </p>
+                  <div className="tooltip-content">{m.tooltip}</div>
                 </div>
               ))}
             </div>
           </motion.div>
         </div>
       </div>
+
+      {hasStatSection && (
+        <motion.div variants={itemVariants} className="card p-6">
+          <h3 className="text-sm font-semibold mb-5 text-[var(--color-text-secondary)] flex items-center gap-2">
+            <Sparkles className="w-4 h-4" /> Forense Estatística
+          </h3>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            {result.stat_entropy != null && (
+              <div className="metric-card p-4">
+                <p className="text-[0.68rem] font-bold uppercase tracking-[0.18em] text-[var(--color-text-muted)] mb-2">Entropia</p>
+                <p className="text-xl font-black text-[var(--color-text-primary)]">{result.stat_entropy.toFixed(2)}</p>
+              </div>
+            )}
+            {result.stat_kurtosis != null && (
+              <div className="metric-card p-4">
+                <p className="text-[0.68rem] font-bold uppercase tracking-[0.18em] text-[var(--color-text-muted)] mb-2">Curtose</p>
+                <p className="text-xl font-black text-[var(--color-text-primary)]">{result.stat_kurtosis.toFixed(2)}</p>
+              </div>
+            )}
+            {result.stat_skewness != null && (
+              <div className="metric-card p-4">
+                <p className="text-[0.68rem] font-bold uppercase tracking-[0.18em] text-[var(--color-text-muted)] mb-2">Assimetria</p>
+                <p className="text-xl font-black text-[var(--color-text-primary)]">{result.stat_skewness.toFixed(2)}</p>
+              </div>
+            )}
+          </div>
+        </motion.div>
+      )}
 
       {/* Sinais de decisão do motor */}
       {hasDecisionSignals && (
@@ -481,6 +592,29 @@ export function ResultCard({ result, previewUrl }: ResultCardProps) {
               <p className="text-sm text-[var(--color-text-secondary)] leading-relaxed">{result.supervisor_justification}</p>
             </div>
           )}
+        </motion.div>
+      )}
+
+      {result.agent_reports && result.agent_reports.length > 0 && (
+        <motion.div variants={itemVariants} className="card p-6">
+          <h3 className="text-sm font-semibold mb-5 text-[var(--color-text-secondary)] flex items-center gap-2">
+            <Radar className="w-4 h-4" /> Relatórios dos Agentes
+          </h3>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {result.agent_reports.map((report) => (
+              <div key={report.agent_name} className="metric-card p-4 space-y-3">
+                <div className="flex items-center justify-between gap-3">
+                  <p className="text-sm font-bold text-[var(--color-text-primary)]">{report.agent_name}</p>
+                  <div className="text-right">
+                    <p className="text-[0.65rem] uppercase tracking-[0.18em] text-[var(--color-text-muted)]">Score</p>
+                    <p className="text-sm font-black text-[var(--color-text-primary)]">{formatPercent(report.score)}</p>
+                  </div>
+                </div>
+                <p className="text-sm text-[var(--color-text-secondary)] leading-relaxed">{report.explanation}</p>
+                <p className="text-[0.72rem] text-[var(--color-text-muted)]">Confiança do agente: {Math.round(report.confidence)}%</p>
+              </div>
+            ))}
+          </div>
         </motion.div>
       )}
 
