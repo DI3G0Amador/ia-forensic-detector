@@ -216,29 +216,29 @@ export function HomePage({ initialLanguage = 'pt' }: HomePageProps) {
         background: 'radial-gradient(circle at 15% 20%, rgba(0,180,255,0.10), transparent 30%), radial-gradient(circle at 85% 15%, rgba(201,168,76,0.12), transparent 28%), radial-gradient(circle at 50% 80%, rgba(201,168,76,0.08), transparent 35%)',
       }} />
 
-      <header className="relative z-10 px-6 md:px-10 pt-6">
-        <div className="max-w-7xl mx-auto flex items-center justify-between gap-4 rounded-[1.5rem] border px-4 py-3 md:px-6 md:py-4 backdrop-blur-xl"
+      <header className="relative z-10 px-4 sm:px-6 md:px-10 pt-4 md:pt-6">
+        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-[1.5rem] border px-4 py-3 md:px-6 md:py-4 backdrop-blur-xl"
           style={{ borderColor: 'var(--color-border-default)', background: 'rgba(6,6,6,0.55)' }}>
-          <Link to="/" className="flex items-center gap-3 no-underline">
-            <img src="/logo.jpg" alt="ExplorAI Forense" className="w-11 h-11 rounded-2xl object-cover logo-ring" />
-            <div>
-              <p className="text-lg font-extrabold tracking-tight" style={{ color: 'var(--color-text-primary)' }}>
+          <Link to="/" className="flex items-center gap-3 no-underline min-w-0 self-start sm:self-auto">
+            <img src="/logo.jpg" alt="ExplorAI Forense" className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl object-cover logo-ring shrink-0" />
+            <div className="min-w-0">
+              <p className="text-base sm:text-lg font-extrabold tracking-tight" style={{ color: 'var(--color-text-primary)' }}>
                 Explor<span style={{ color: 'var(--color-accent)' }}>AI</span>
               </p>
-              <p className="text-[0.68rem] uppercase tracking-[0.32em]" style={{ color: 'var(--color-text-muted)' }}>
+              <p className="text-[0.62rem] sm:text-[0.68rem] uppercase tracking-[0.24em] sm:tracking-[0.32em]" style={{ color: 'var(--color-text-muted)' }}>
                 Forense
               </p>
             </div>
           </Link>
 
-          <div className="flex items-center gap-2 md:gap-3">
-            <div className="flex items-center rounded-full border p-1" style={{ borderColor: 'var(--color-border-default)', background: 'rgba(255,255,255,0.03)' }}>
-              <Languages className="w-4 h-4 ml-2 mr-1" style={{ color: 'var(--color-text-muted)' }} />
+          <div className="flex w-full sm:w-auto items-center justify-between sm:justify-end gap-2 md:gap-3">
+            <div className="flex items-center rounded-full border p-1 shrink-0" style={{ borderColor: 'var(--color-border-default)', background: 'rgba(255,255,255,0.03)' }}>
+              <Languages className="w-4 h-4 ml-1.5 sm:ml-2 mr-1" style={{ color: 'var(--color-text-muted)' }} />
               {(['pt', 'en'] as Language[]).map((lang) => (
                 <button
                   key={lang}
                   onClick={() => setLanguage(lang)}
-                  className="px-3 py-1.5 rounded-full text-xs font-semibold uppercase transition-all cursor-pointer"
+                  className="px-2.5 sm:px-3 py-1.5 rounded-full text-[0.68rem] sm:text-xs font-semibold uppercase transition-all cursor-pointer"
                   style={{
                     background: language === lang ? 'var(--gradient-accent)' : 'transparent',
                     color: language === lang ? '#050505' : 'var(--color-text-secondary)',
@@ -252,66 +252,66 @@ export function HomePage({ initialLanguage = 'pt' }: HomePageProps) {
             <Link to="/login" className="hidden md:inline-flex btn-secondary no-underline">
               {content.navLogin}
             </Link>
-            <Link to="/register" className="btn-primary no-underline inline-flex items-center gap-2">
+            <Link to="/register" className="btn-primary no-underline inline-flex items-center justify-center gap-2 text-sm sm:text-base px-4 sm:px-6 py-3 sm:py-3.5 text-center max-w-[13rem] sm:max-w-none">
               {content.navRegister}
             </Link>
           </div>
         </div>
       </header>
 
-      <main className="relative z-10 px-6 md:px-10 pb-16 md:pb-24 pt-10 md:pt-14">
+      <main className="relative z-10 px-4 sm:px-6 md:px-10 pb-14 md:pb-24 pt-8 md:pt-14">
         <div className="max-w-7xl mx-auto space-y-16 md:space-y-24">
-          <section className="grid lg:grid-cols-[1.15fr_0.85fr] gap-8 items-center min-h-[calc(100vh-12rem)]">
-            <div className="max-w-3xl">
-              <div className="inline-flex items-center gap-2 rounded-full border px-4 py-2 text-[0.72rem] font-semibold uppercase tracking-[0.26em] mb-6"
+          <section className="grid lg:grid-cols-[1.15fr_0.85fr] gap-8 md:gap-10 items-center min-h-0 lg:min-h-[calc(100vh-12rem)]">
+            <div className="max-w-3xl order-2 lg:order-1">
+              <div className="inline-flex max-w-full items-center gap-2 rounded-full border px-3 sm:px-4 py-2 text-[0.62rem] sm:text-[0.72rem] font-semibold uppercase tracking-[0.18em] sm:tracking-[0.26em] mb-5 sm:mb-6"
                 style={{ borderColor: 'rgba(0,180,255,0.22)', background: 'rgba(0,180,255,0.08)', color: 'var(--color-neon)' }}>
-                <ShieldCheck className="w-4 h-4" />
-                <span>{content.badge}</span>
+                <ShieldCheck className="w-4 h-4 shrink-0" />
+                <span className="truncate sm:whitespace-normal">{content.badge}</span>
               </div>
 
-              <h1 className="text-5xl md:text-7xl font-black tracking-[-0.04em] leading-[0.92] max-w-4xl" style={{ color: 'var(--color-text-primary)' }}>
+              <h1 className="text-[2.4rem] sm:text-5xl md:text-7xl font-black tracking-[-0.05em] md:tracking-[-0.04em] leading-[0.94] md:leading-[0.92] max-w-4xl text-balance" style={{ color: 'var(--color-text-primary)' }}>
                 {content.heroTitle}
               </h1>
 
-              <p className="mt-6 max-w-2xl text-base md:text-xl leading-relaxed" style={{ color: 'var(--color-text-secondary)' }}>
+              <p className="mt-5 sm:mt-6 max-w-2xl text-[0.98rem] sm:text-base md:text-xl leading-relaxed" style={{ color: 'var(--color-text-secondary)' }}>
                 {content.heroSubtitle}
               </p>
 
-              <div className="mt-8 flex flex-col sm:flex-row gap-4">
-                <Link to="/register" className="btn-primary no-underline inline-flex items-center justify-center gap-2 text-center">
+              <div className="mt-7 sm:mt-8 flex flex-col sm:flex-row gap-3 sm:gap-4">
+                <Link to="/register" className="btn-primary no-underline inline-flex items-center justify-center gap-2 text-center w-full sm:w-auto">
                   {content.heroPrimary}
                   <ArrowRight className="w-4 h-4" />
                 </Link>
-                <Link to="/login" className="btn-secondary no-underline inline-flex items-center justify-center text-center">
+                <Link to="/login" className="btn-secondary no-underline inline-flex items-center justify-center text-center w-full sm:w-auto">
                   {content.heroSecondary}
                 </Link>
               </div>
             </div>
 
-            <div className="relative">
-              <div className="absolute -inset-6 rounded-[2rem] blur-3xl" style={{ background: 'radial-gradient(circle, rgba(201,168,76,0.12), transparent 65%)' }} />
-              <div className="relative card p-6 md:p-8 overflow-hidden">
-                <div className="absolute top-0 right-0 w-40 h-40 rounded-full blur-3xl" style={{ background: 'rgba(0,180,255,0.10)' }} />
+            <div className="relative order-1 lg:order-2">
+              <div className="absolute -inset-3 sm:-inset-6 rounded-[2rem] blur-3xl" style={{ background: 'radial-gradient(circle, rgba(201,168,76,0.12), transparent 65%)' }} />
+              <div className="relative card p-5 sm:p-6 md:p-8 overflow-hidden">
+                <div className="absolute top-0 right-0 w-28 h-28 sm:w-40 sm:h-40 rounded-full blur-3xl" style={{ background: 'rgba(0,180,255,0.10)' }} />
                 <div className="relative z-10">
-                  <p className="text-[0.68rem] uppercase tracking-[0.24em] mb-3" style={{ color: 'var(--color-text-muted)' }}>
+                  <p className="text-[0.62rem] sm:text-[0.68rem] uppercase tracking-[0.18em] sm:tracking-[0.24em] mb-3" style={{ color: 'var(--color-text-muted)' }}>
                     {content.heroPanelTitle}
                   </p>
-                  <p className="text-xl md:text-2xl font-bold leading-tight mb-6" style={{ color: 'var(--color-text-primary)' }}>
+                  <p className="text-lg sm:text-xl md:text-2xl font-bold leading-tight mb-5 sm:mb-6 text-balance" style={{ color: 'var(--color-text-primary)' }}>
                     {content.heroPanelBody}
                   </p>
 
                   <div className="space-y-3">
                     {content.heroPanelPoints.map((point, index) => (
-                      <div key={point} className="flex items-center gap-3 rounded-2xl border px-4 py-3"
+                      <div key={point} className="flex items-start sm:items-center gap-3 rounded-2xl border px-4 py-3"
                         style={{
                           borderColor: index === 1 ? 'rgba(0,180,255,0.18)' : 'var(--color-border-default)',
                           background: index === 1 ? 'rgba(0,180,255,0.05)' : 'rgba(255,255,255,0.02)',
                         }}>
-                        <div className="w-9 h-9 rounded-xl flex items-center justify-center font-mono text-sm font-bold"
+                        <div className="w-9 h-9 rounded-xl flex items-center justify-center font-mono text-sm font-bold shrink-0"
                           style={{ background: 'rgba(201,168,76,0.14)', color: 'var(--color-accent)' }}>
                           0{index + 1}
                         </div>
-                        <span className="text-sm md:text-base font-medium" style={{ color: 'var(--color-text-primary)' }}>{point}</span>
+                        <span className="text-sm md:text-base font-medium leading-snug" style={{ color: 'var(--color-text-primary)' }}>{point}</span>
                       </div>
                     ))}
                   </div>
@@ -320,7 +320,7 @@ export function HomePage({ initialLanguage = 'pt' }: HomePageProps) {
             </div>
           </section>
 
-          <section className="grid lg:grid-cols-[0.9fr_1.1fr] gap-8 items-start">
+          <section className="grid lg:grid-cols-[0.9fr_1.1fr] gap-6 md:gap-8 items-start">
             <div>
               <p className="text-[0.7rem] uppercase tracking-[0.28em] mb-4" style={{ color: 'var(--color-neon)' }}>
                 01
@@ -329,8 +329,8 @@ export function HomePage({ initialLanguage = 'pt' }: HomePageProps) {
                 {content.problemTitle}
               </h2>
             </div>
-            <div className="card p-6 md:p-8">
-              <p className="text-base md:text-lg leading-relaxed" style={{ color: 'var(--color-text-secondary)' }}>
+            <div className="card p-5 sm:p-6 md:p-8">
+              <p className="text-[0.98rem] md:text-lg leading-relaxed" style={{ color: 'var(--color-text-secondary)' }}>
                 {content.problemBody}
               </p>
             </div>
@@ -357,7 +357,7 @@ export function HomePage({ initialLanguage = 'pt' }: HomePageProps) {
                 const Icon = cardIcons[index]
 
                 return (
-                  <article key={card.title} className="card p-6 md:p-7 h-full relative overflow-hidden">
+                  <article key={card.title} className="card p-5 sm:p-6 md:p-7 h-full relative overflow-hidden">
                     <div className="absolute top-0 right-0 w-24 h-24 rounded-full blur-2xl" style={{ background: index === 1 ? 'rgba(0,180,255,0.08)' : 'rgba(201,168,76,0.08)' }} />
                     <div className="relative z-10">
                       <div className="w-12 h-12 rounded-2xl flex items-center justify-center mb-5"
@@ -377,7 +377,7 @@ export function HomePage({ initialLanguage = 'pt' }: HomePageProps) {
             </div>
           </section>
 
-          <section className="card p-8 md:p-12 text-center relative overflow-hidden">
+          <section className="card p-6 sm:p-8 md:p-12 text-center relative overflow-hidden">
             <div className="absolute inset-0 pointer-events-none" style={{
               background: 'linear-gradient(135deg, rgba(201,168,76,0.06), transparent 45%, rgba(0,180,255,0.05))',
             }} />
@@ -391,12 +391,12 @@ export function HomePage({ initialLanguage = 'pt' }: HomePageProps) {
               <p className="text-base md:text-lg leading-relaxed mb-8" style={{ color: 'var(--color-text-secondary)' }}>
                 {content.closeBody}
               </p>
-              <div className="flex flex-col sm:flex-row gap-4 justify-center">
-                <Link to="/register" className="btn-primary no-underline inline-flex items-center justify-center gap-2">
+              <div className="flex flex-col sm:flex-row gap-3 sm:gap-4 justify-center">
+                <Link to="/register" className="btn-primary no-underline inline-flex items-center justify-center gap-2 w-full sm:w-auto">
                   {content.closePrimary}
                   <ArrowRight className="w-4 h-4" />
                 </Link>
-                <Link to="/login" className="btn-secondary no-underline inline-flex items-center justify-center">
+                <Link to="/login" className="btn-secondary no-underline inline-flex items-center justify-center w-full sm:w-auto">
                   {content.closeSecondary}
                 </Link>
               </div>
@@ -405,13 +405,13 @@ export function HomePage({ initialLanguage = 'pt' }: HomePageProps) {
         </div>
       </main>
 
-      <footer className="relative z-10 px-6 md:px-10 pb-8">
-        <div className="max-w-7xl mx-auto border-t pt-6 flex flex-col md:flex-row items-center justify-between gap-3"
+      <footer className="relative z-10 px-4 sm:px-6 md:px-10 pb-8">
+        <div className="max-w-7xl mx-auto border-t pt-6 flex flex-col md:flex-row items-center md:items-start justify-between gap-3 md:gap-4"
           style={{ borderColor: 'var(--color-border-subtle)' }}>
-          <p className="text-sm" style={{ color: 'var(--color-text-muted)' }}>
+          <p className="text-sm text-center md:text-left max-w-xl" style={{ color: 'var(--color-text-muted)' }}>
             {content.footer}
           </p>
-          <div className="flex items-center gap-4 text-sm">
+          <div className="flex flex-wrap items-center justify-center md:justify-end gap-x-4 gap-y-2 text-sm">
             <Link to="/login" className="no-underline">{content.navLogin}</Link>
             <Link to="/register" className="no-underline">{content.navRegister}</Link>
           </div>
