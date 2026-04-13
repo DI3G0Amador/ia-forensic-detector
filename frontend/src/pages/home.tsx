@@ -1,6 +1,8 @@
-import { useEffect, useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ShieldCheck, ScanSearch, Fingerprint, Binary, Languages, ArrowRight } from 'lucide-react'
+
+void React
 
 export type Language = 'pt' | 'en'
 
