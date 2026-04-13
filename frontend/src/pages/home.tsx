@@ -50,7 +50,7 @@ const copy = {
     heroSecondary: 'Já tenho conta',
     heroPanelTitle: 'Leitura imediata',
     heroPanelBody:
-      'Projetado para leigos que precisam de uma resposta clara e para especialistas que exigem sinais técnicos consistentes.',
+      'Projetado para qualquer pessoa que precise de uma resposta clara e para especialistas que exigem sinais técnicos consistentes.',
     heroPanelPoints: ['Detecta sinais de IA', 'Aponta manipulação digital', 'Traduz evidências complexas'],
     problemTitle: 'Real ou IA? Como saber a diferença?',
     problemBody:
@@ -100,7 +100,7 @@ const copy = {
     heroSecondary: 'I already have an account',
     heroPanelTitle: 'Immediate reading',
     heroPanelBody:
-      'Designed for non-experts who need a clear answer and for specialists who demand consistent technical signals.',
+      'Designed for anyone who needs a clear answer and for specialists who demand consistent technical signals.',
     heroPanelPoints: ['Detects AI traces', 'Highlights digital manipulation', 'Translates complex evidence'],
     problemTitle: 'Real or AI? How can you tell the difference?',
     problemBody:
