@@ -1,7 +1,7 @@
 explorai-forense.com.br, www.explorai-forense.com.br {
-    reverse_proxy frontend:80 {
-        header_up Host localhost
-    }
+    root * /srv/frontend
+    try_files {path} /index.html
+    file_server
 }
 
 api.explorai-forense.com.br {
