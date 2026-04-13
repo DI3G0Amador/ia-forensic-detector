@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ShieldCheck, ScanSearch, Fingerprint, Binary, Languages, ArrowRight } from 'lucide-react'
 
-type Language = 'pt' | 'en'
+export type Language = 'pt' | 'en'
 
 function upsertMeta(selector: string, attributes: Record<string, string>) {
   let element = document.head.querySelector(selector) as HTMLMetaElement | null
@@ -30,7 +30,7 @@ function upsertJsonLd(id: string, data: Record<string, unknown>) {
   script.textContent = JSON.stringify(data)
 }
 
-const copy = {
+export const homeCopy = {
   pt: {
     htmlLang: 'pt-BR',
     title: 'ExplorAI Forense | Detector de Imagens Geradas por IA',
@@ -135,9 +135,13 @@ const copy = {
 
 const cardIcons = [Fingerprint, ScanSearch, Binary]
 
-export function HomePage() {
-  const [language, setLanguage] = useState<Language>('pt')
-  const content = copy[language]
+interface HomePageProps {
+  initialLanguage?: Language
+}
+
+export function HomePage({ initialLanguage = 'pt' }: HomePageProps) {
+  const [language, setLanguage] = useState<Language>(initialLanguage)
+  const content = homeCopy[language]
 
   useEffect(() => {
     const previousLang = document.documentElement.lang
@@ -194,7 +198,12 @@ export function HomePage() {
       sameAs: [],
     })
 
+    const frame = window.requestAnimationFrame(() => {
+      document.dispatchEvent(new Event('explorai:prerender-ready'))
+    })
+
     return () => {
+      window.cancelAnimationFrame(frame)
       document.documentElement.lang = previousLang || 'pt-BR'
     }
   }, [content])

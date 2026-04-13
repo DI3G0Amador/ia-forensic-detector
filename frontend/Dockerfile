@@ -1,23 +1,22 @@
-# Usar a versão LTS do Node
-FROM node:20-slim
+FROM node:20-slim AS builder
 
-# Definir o diretório de trabalho ANTES de rodar os comandos
 WORKDIR /app
 
-# Instalar pnpm
 RUN corepack enable && corepack prepare pnpm@latest --activate
 
-# Copiar arquivos de dependências
 COPY package.json pnpm-lock.yaml* ./
 
-# Instalar dependências
-RUN pnpm install
+RUN pnpm install --frozen-lockfile
 
-# Copiar o restante do código
 COPY . .
 
-# Expõe a porta padrão do Vite em modo dev
-EXPOSE 5173
+RUN pnpm build
 
-# Comando padrão
-CMD ["pnpm", "dev", "--host", "0.0.0.0"]
+FROM nginx:alpine AS runner
+
+COPY nginx/default.conf /etc/nginx/conf.d/default.conf
+COPY --from=builder /app/dist /usr/share/nginx/html
+
+EXPOSE 80
+
+CMD ["nginx", "-g", "daemon off;"]
