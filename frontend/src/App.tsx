@@ -4,6 +4,7 @@ import { QueryProvider } from '@/providers/query-provider'
 import { useAuthStore } from '@/stores/auth-store'
 import { ProtectedRoute } from '@/components/protected-route'
 import { MainLayout } from '@/components/layout/main-layout'
+import { HomePage } from '@/pages/home'
 import { LoginPage } from '@/pages/login'
 import { RegisterPage } from '@/pages/register'
 import { DashboardPage } from '@/pages/dashboard'
@@ -21,6 +22,10 @@ function AppContent() {
   return (
     <Routes>
       {/* Public routes */}
+      <Route
+        path="/"
+        element={isAuthenticated ? <Navigate to="/dashboard" replace /> : <HomePage />}
+      />
       <Route
         path="/login"
         element={isAuthenticated ? <Navigate to="/dashboard" replace /> : <LoginPage />}
@@ -41,7 +46,7 @@ function AppContent() {
       </Route>
 
       {/* Fallback */}
-      <Route path="*" element={<Navigate to="/login" replace />} />
+      <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   )
 }
