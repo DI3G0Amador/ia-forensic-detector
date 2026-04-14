@@ -30,6 +30,55 @@ def _fmt_float(value, decimals: int = 2) -> str:
         return "N/A"
 
 
+def _split_supervisor_report(
+    explanation: str | None, justification: str | None, simple_fallback: str
+) -> dict[str, str]:
+    text = (explanation or "").strip()
+    lower = text.lower()
+
+    idx_conclusion = lower.find("conclusão pericial:")
+    idx_technical = lower.find("fundamentação técnica:")
+    idx_simple = lower.find("em linguagem simples:")
+
+    if idx_conclusion >= 0 or idx_technical >= 0 or idx_simple >= 0:
+        next_after_conclusion = min(
+            [i for i in [idx_technical, idx_simple] if i >= 0] or [len(text)]
+        )
+        next_after_technical = min([i for i in [idx_simple] if i >= 0] or [len(text)])
+
+        conclusion = (
+            text[
+                idx_conclusion + len("Conclusão pericial:") : next_after_conclusion
+            ].strip()
+            if idx_conclusion >= 0
+            else ""
+        )
+        technical = (
+            text[
+                idx_technical + len("Fundamentação técnica:") : next_after_technical
+            ].strip()
+            if idx_technical >= 0
+            else ""
+        )
+        simple = (
+            text[idx_simple + len("Em linguagem simples:") :].strip()
+            if idx_simple >= 0
+            else ""
+        )
+
+        return {
+            "conclusion": conclusion or text,
+            "technical": technical or (justification or "").strip(),
+            "simple": simple or simple_fallback,
+        }
+
+    return {
+        "conclusion": text,
+        "technical": (justification or "").strip(),
+        "simple": simple_fallback,
+    }
+
+
 def _agent_signal(score: float) -> str:
     try:
         score = float(score)
@@ -478,7 +527,28 @@ def generate_forensic_pdf(data: dict) -> bytes:
             "supervisor_explanation",
             "Não houve parecer textual detalhado; mantendo decisão técnica do motor estatístico.",
         )
-        pdf.body_text(supervisor_expl)
+        report_sections = _split_supervisor_report(
+            supervisor_expl,
+            data.get("supervisor_justification", ""),
+            _simple_language_summary(data),
+        )
+
+        pdf.set_font("helvetica", "B", 10)
+        pdf.set_text_color(30, 41, 59)
+        pdf.multi_cell(0, 5.6, "Conclusão Pericial")
+        pdf.body_text(report_sections["conclusion"])
+
+        if report_sections["technical"]:
+            pdf.set_font("helvetica", "B", 10)
+            pdf.set_text_color(30, 41, 59)
+            pdf.multi_cell(0, 5.6, "Fundamentação Técnica")
+            pdf.body_text(report_sections["technical"])
+
+        if report_sections["simple"]:
+            pdf.set_font("helvetica", "B", 10)
+            pdf.set_text_color(30, 41, 59)
+            pdf.multi_cell(0, 5.6, "Em Linguagem Simples")
+            pdf.body_text(report_sections["simple"])
 
         pdf.section_title("3. Métricas Técnicas Fundamentais")
         pdf.key_value_row("Fake Score (0-1)", _fmt_float(fake_score, 4))
@@ -515,7 +585,7 @@ def generate_forensic_pdf(data: dict) -> bytes:
         pdf.body_text(_explain_metric("ANATOMY", data.get("anatomy_score", 0.0), data))
 
         pdf.section_title("5. Resumo Executivo em Linguagem Simples")
-        pdf.body_text(_simple_language_summary(data))
+        pdf.body_text(report_sections["simple"])
 
         pdf.section_title("6. Tabela de Eficiência Forense")
         pdf.set_font("helvetica", "B", 9)

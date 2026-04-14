@@ -485,13 +485,18 @@ def analyze_image(image_data: bytes | str, allow_screenshot: bool = False) -> di
             "laplace_anomaly_score": lap_data["laplace_anomaly_score"],
             "rotation_stress_score": rot_data["rotation_stress_score"],
             "export_like_score": export_like_score,
+            "has_immunity_seal": meta_rep.raw_metrics.get("has_immunity_seal", False),
             "cmfd_features": int(metrics.cmfd_features),
             "anatomy_score": round(ant_rep.score, 4),
+            "iris_error": ant_rep.raw_metrics.get(
+                "worst_iris_circularity_error_pct", 0
+            ),
             "supervisor_explanation": "Análise forense com Fusão de Sensores Adaptativa. Pesos ajustados dinamicamente para o contexto da imagem.",
             "stat_kurtosis": stat_data.get("stat_kurtosis", 0.0),
             "stat_skewness": stat_data.get("stat_skewness", 0.0),
             "stat_entropy": stat_data.get("stat_entropy", 0.0),
             "lbp_variance": stat_data.get("lbp_variance", 0.0),
+            "stat_signals": stat_data.get("signals", []),
             "known_ai_signature": known_ai_signature,
             "deepfake_score": deepfake_data.get("deepfake_score", 0.0),
             "deepfake_signals": deepfake_data.get("signals", []),

@@ -200,9 +200,8 @@ def _should_skip_llm(forensic_data: dict) -> bool:
         return True
 
     # Skip para Classificação IA Conclusiva
-    if (
-        classification in {"IA Detectada", "Manipulação Suspeita"}
-        and (source_score >= 0.60 or tampering_score >= 0.50)
+    if classification in {"IA Detectada", "Manipulação Suspeita"} and (
+        source_score >= 0.60 or tampering_score >= 0.50
     ):
         return True
 
@@ -239,23 +238,29 @@ def _fast_supervisor_verdict(
     confidence_base = max(source_score, tampering_score)
     confidence = int(max(60, min(98, confidence_base * 100)))
 
-    explanation = (
+    explanation = "Conclusão pericial: " + (
         combined_summary or f"A leitura matricial do motor indica: {combined_verdict}."
     )
     if dominant:
-        explanation += f" Sinais dominantes: {dominant}."
+        explanation += f" Fundamentação técnica principal: {dominant}."
     if suppressed:
-        explanation += f" Sinais suprimidos: {suppressed}."
+        explanation += f" Salvaguardas aplicadas contra falso positivo: {suppressed}."
+
+    explanation += (
+        " Em linguagem simples: o sistema comparou sinais de origem da imagem"
+        " com sinais de integridade e manteve o veredito oficial sem contradição relevante."
+    )
 
     justification = (
-        f"Fast-path supervisor: classification={classification}, "
-        f"source_score={source_score:.4f}, tampering_score={tampering_score:.4f}"
+        f"Fast-path supervisor. Veredito oficial={classification}; "
+        f"source_score={source_score:.4f}; tampering_score={tampering_score:.4f}; "
+        f"combined_verdict={combined_verdict}."
     )
 
     return SupervisorVerdict(
         decision=classification,
         confidence=confidence,
-        explanation=explanation,
+        explanation=_ensure_report_sections(explanation, justification),
         justification=justification,
     )
 
@@ -288,10 +293,14 @@ Métricas: {r.raw_metrics}
 --- Motor Forense Calibrado (analyze_image) ---
 Decisão OFICIAL: {forced_decision}
 Fake Score: {forced_score}
+Tipo de imagem: {forensic_data.get("image_type", "?")}
+Trigger absoluto: {forensic_data.get("absolute_trigger", "nenhum")}
 ELA: {forensic_data.get("ela_score", "?")} | ML(ViT): {forensic_data.get("ml_score", "?")}
 PRNU: {forensic_data.get("prnu_var", "?")} | CFA: {forensic_data.get("cfa_grad", "?")}
 ELA Origem: {forensic_data.get("ela_origin", "?")} | ELA Edição: {forensic_data.get("ela_tampering", "?")}
 FFT Origem: {forensic_data.get("fft_origin", "?")} | FFT Edição: {forensic_data.get("fft_tampering", "?")}
+Sinais dominantes: {forensic_data.get("dominant_signals", [])}
+Sinais suprimidos: {forensic_data.get("suppressed_signals", [])}
 """
 
     absolute_trigger = forensic_data.get("absolute_trigger")
@@ -343,6 +352,13 @@ Sua tarefa é receber os relatórios técnicos das Câmaras de Análise e produz
 
 REGRA DE OURO: Você deve separar 'ORIGEM' (IA vs Câmera) de 'INTEGRIDADE' (Original vs Editada). Uma foto de câmera real muito editada continua sendo uma foto 'Real' (não IA). Da mesma forma, falta de prova de IA não é prova automática de câmera real.
 
+ESTILO OBRIGATÓRIO DO LAUDO:
+1. JURÍDICO: use linguagem de parecer técnico, evitando afirmações absolutas quando o motor não travou um gatilho absoluto.
+2. TÉCNICO: cite explicitamente os eixos Origem/Integridade, métricas relevantes e limites da evidência.
+3. DIDÁTICO: ao final da explicação, traduza o achado para linguagem simples para um usuário leigo.
+4. FIDELIDADE: nunca contradiga a decisão oficial do motor nem invente sinais que não estão presentes no payload.
+5. CAUTELA: PRNU, CFA, FFT, ELA e estatística são indícios complementares; trate-os como conclusivos apenas quando o motor já os consolidou como evidência dominante.
+
 INSTRUÇÕES DO JUIZADO FORENSE:
 {tier_context}
 {disqualified_context}
@@ -376,8 +392,8 @@ Responda EXCLUSIVAMENTE em JSON:
 {{
     "decision": "{forced_decision}",
     "confidence": <0-100>,
-    "explanation": "<explicação rica em português>",
-    "justification": "<resumo técnico>"
+    "explanation": "<texto obrigatório com estes 3 marcadores literais nesta ordem: 'Conclusão Pericial: ...' 'Fundamentação Técnica: ...' 'Em Linguagem Simples: ...'>",
+    "justification": "<resumo técnico objetivo, com scores e sinais decisivos>"
 }}""",
         ),
     ]
@@ -485,7 +501,10 @@ Responda EXCLUSIVAMENTE em JSON:
     return SupervisorVerdict(
         decision=forced_decision,
         confidence=max(0, min(100, int(data.get("confidence", 50)))),
-        explanation=data.get("explanation", "Análise inconclusiva."),
+        explanation=_ensure_report_sections(
+            data.get("explanation", "Análise inconclusiva."),
+            data.get("justification", ""),
+        ),
         justification=data.get("justification", ""),
     )
 
@@ -517,8 +536,43 @@ def _fallback_verdict(
     return SupervisorVerdict(
         decision=classification,
         confidence=max(0, min(100, confidence)),
-        explanation=f"Classificação do motor forense: {agent_explanations}",
-        justification=f"Fallback: fake_score={fake_score}",
+        explanation=_ensure_report_sections(
+            (
+                f"Conclusão pericial: o motor forense classificou o caso como {classification}. "
+                f"Fundamentação técnica: {agent_explanations} "
+                "Em linguagem simples: o sistema reuniu sinais físicos, neurais e estatísticos e manteve o veredito automático por ausência de divergência suficiente para revisão."
+            ),
+            f"Fallback supervisor: fake_score={fake_score}; decision={classification}.",
+        ),
+        justification=f"Fallback supervisor: fake_score={fake_score}; decision={classification}.",
+    )
+
+
+def _ensure_report_sections(explanation: str, justification: str) -> str:
+    text = (explanation or "").strip()
+    lower = text.lower()
+
+    has_conclusion = "conclusão pericial:" in lower
+    has_technical = "fundamentação técnica:" in lower
+    has_simple = "em linguagem simples:" in lower
+
+    if has_conclusion and has_technical and has_simple:
+        return text
+
+    stripped = text
+    if has_conclusion:
+        stripped = stripped.split(":", 1)[1].strip() if ":" in stripped else stripped
+
+    technical = (
+        (justification or "").strip()
+        or "Os sinais técnicos foram consolidados pelo motor forense sem contradição relevante."
+    )
+    simple = "O sistema comparou sinais de origem da imagem com sinais de integridade e manteve o veredito final com base no conjunto das evidências."
+
+    return (
+        f"Conclusão Pericial: {stripped or 'Análise inconclusiva.'} "
+        f"Fundamentação Técnica: {technical} "
+        f"Em Linguagem Simples: {simple}"
     )
 
 
@@ -540,13 +594,16 @@ def _format_fft_explanation(data: dict) -> str:
     prnu = data.get("prnu_var", 0)
     cfa = data.get("cfa_grad", 0)
     lines = data.get("fft_lines_count", 0)
+    is_screenshot = data.get("is_screenshot", False)
 
+    if is_screenshot:
+        return f"Imagem em contexto de screenshot. Sinais físicos como PRNU/CFA foram parcialmente degradados ou suprimidos pelo contexto (PRNU={prnu:.2f}, CFA={cfa:.2f}, grade={lines})."
     if prnu > 4.5:
-        return f"Ruído de sensor natural detectado (PRNU={prnu:.2f}). O padrão CFA={cfa:.2f} indica interpolação física de sensor real. Grade: {lines} linhas."
+        return f"PRNU relativamente alto (PRNU={prnu:.2f}) e CFA={cfa:.2f}. Isso é compatível com física de câmera, mas deve ser lido em conjunto com os demais sinais porque não é prova isolada de autenticidade. Grade: {lines} linhas."
     elif prnu < 2.0:
-        return f"Ruído de sensor atípico (PRNU={prnu:.2f}). Ausência de ruído térmico é característica de imagens geradas por redes neurais generativas."
+        return f"PRNU muito baixo (PRNU={prnu:.2f}), sugerindo baixa evidência de ruído de sensor. Esse sinal pode favorecer origem sintética, mas não é conclusivo sozinho."
     else:
-        return f"Zona intermediária de ruído (PRNU={prnu:.2f}, CFA={cfa:.2f}). Análise inconclusiva sozinha, mas sinergística com outros testes."
+        return f"Zona intermediária de ruído (PRNU={prnu:.2f}, CFA={cfa:.2f}, grade={lines}). É um sinal auxiliar e precisa de validação cruzada com ML, ELA, FFT e contexto."
 
 
 def _format_metadata_explanation(data: dict) -> str:
@@ -596,12 +653,13 @@ def _format_laplace_explanation(data: dict) -> str:
 
 def _format_biometria_explanation(data: dict) -> str:
     iris_err = data.get("iris_error", 0)
-    anat = data.get("anatomy_score", 0)
 
     if iris_err > 25:
         return f"ANOMALIA BIOMÉTRICA CRÍTICA: Erro de {iris_err:.1f}% na circularidade da íris. Isso é matematicamente impossível em rosto real e é assinatura clássica de geradores de IA."
     elif iris_err > 15:
         return f"Assimetria biométrica detectada ({iris_err:.1f}%). Estrutura facial ligeiramente inconsistente - pode ser artefato de IA."
+    elif data.get("anatomy_score", 0) > 0.5:
+        return f"Anomalia biométrica moderada detectada (score={data.get('anatomy_score', 0):.2f}). Há inconsistências faciais, mas sem gatilho biométrico absoluto."
     return f"Biometria facial dentro dos parâmetros normais (erro={iris_err:.1f}%). Rosto consistente com anatomia humana real."
 
 
@@ -615,7 +673,7 @@ def _format_statistical_explanation(data: dict) -> str:
         return f"CONVERGÊNCIA MATEMÁTICA DE ANOMALIAS: {len(signals)} sinais estatísticos confirmam padrão sintético. Curtose={kurt:.2f}, LBP={lbp:.2f}, Entropia={ent:.2f}."
     elif len(signals) == 1:
         return f"Um sinal estatístico anômalo detectado: {signals[0] if signals else 'Nenhum'}. Requer validação cruzada."
-    return f"Padrões estatísticos dentro da normalidade. DNA matemático da imagem é consistente com fotografia real."
+    return f"Sem convergência estatística relevante. Curtose={kurt:.2f}, LBP={lbp:.2f}, Entropia={ent:.2f}. O bloco estatístico, isoladamente, não trouxe evidência forte de sinteticidade."
 
 
 def _format_deepfake_explanation(data: dict) -> str:

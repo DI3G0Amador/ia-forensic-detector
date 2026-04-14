@@ -146,6 +146,46 @@ function formatMetricValue(key: string, value: number): string {
   return value.toFixed(2)
 }
 
+function splitSupervisorReport(
+  explanation?: string | null,
+  justification?: string | null,
+  simpleFallback?: string | null,
+) {
+  const text = (explanation || '').trim()
+  const lower = text.toLowerCase()
+
+  const idxConclusion = lower.indexOf('conclusão pericial:')
+  const idxTechnical = lower.indexOf('fundamentação técnica:')
+  const idxSimple = lower.indexOf('em linguagem simples:')
+
+  if (idxConclusion >= 0 || idxTechnical >= 0 || idxSimple >= 0) {
+    const endConclusion = [idxTechnical, idxSimple].filter(i => i >= 0).sort((a, b) => a - b)[0] ?? text.length
+    const endTechnical = [idxSimple].filter(i => i >= 0).sort((a, b) => a - b)[0] ?? text.length
+
+    const conclusion = idxConclusion >= 0
+      ? text.slice(idxConclusion + 'Conclusão pericial:'.length, endConclusion).trim()
+      : ''
+    const technical = idxTechnical >= 0
+      ? text.slice(idxTechnical + 'Fundamentação técnica:'.length, endTechnical).trim()
+      : ''
+    const simple = idxSimple >= 0
+      ? text.slice(idxSimple + 'Em linguagem simples:'.length).trim()
+      : ''
+
+    return {
+      conclusion: conclusion || text,
+      technical: technical || (justification || ''),
+      simple: simple || (simpleFallback || ''),
+    }
+  }
+
+  return {
+    conclusion: text,
+    technical: (justification || '').trim(),
+    simple: (simpleFallback || '').trim(),
+  }
+}
+
 export function ResultCard({ result, previewUrl }: ResultCardProps) {
   const [isDownloadModalOpen, setIsDownloadModalOpen] = useState(false)
   const [activeTab, setActiveTab] = useState<'original' | 'ela' | 'prnu'>('original')
@@ -241,6 +281,11 @@ export function ResultCard({ result, previewUrl }: ResultCardProps) {
   const isRealPresentation = style.seal === 'seal-real'
   const matrixHeadline = isRealPresentation ? style.label : (result.combined_verdict || result.classification)
   const matrixSummary = result.combined_summary || cleanDescription
+  const reportSections = splitSupervisorReport(
+    result.supervisor_explanation,
+    result.supervisor_justification,
+    matrixSummary,
+  )
 
   return (
     <motion.div className="space-y-6" variants={containerVariants} initial="hidden" animate="visible">
@@ -452,18 +497,28 @@ export function ResultCard({ result, previewUrl }: ResultCardProps) {
           <h3 className="text-sm font-semibold mb-3 flex items-center gap-2">
             <ShieldCheck className="w-5 h-5 text-accent" /> Laudo Técnico (Supervisor IA)
           </h3>
-          <p className="text-sm leading-relaxed text-[var(--color-text-secondary)]">{result.supervisor_explanation}</p>
+          <div className="space-y-4">
+            <div className="rounded-xl border p-4" style={{ borderColor: 'var(--color-border-subtle)', background: 'rgba(255,255,255,0.02)' }}>
+              <p className="text-[0.62rem] font-bold uppercase tracking-[0.22em] text-[var(--color-text-muted)] mb-2">Conclusão Pericial</p>
+              <p className="text-sm text-[var(--color-text-secondary)] leading-relaxed">{reportSections.conclusion}</p>
+            </div>
+
+            {reportSections.technical && (
+              <div className="rounded-xl border p-4" style={{ borderColor: 'var(--color-border-subtle)', background: 'rgba(255,255,255,0.02)' }}>
+                <p className="text-[0.62rem] font-bold uppercase tracking-[0.22em] text-[var(--color-text-muted)] mb-2">Fundamentação Técnica</p>
+                <p className="text-sm text-[var(--color-text-secondary)] leading-relaxed">{reportSections.technical}</p>
+              </div>
+            )}
+
+            {reportSections.simple && (
+              <div className="rounded-xl border p-4" style={{ borderColor: 'rgba(0,180,255,0.25)', background: 'rgba(0,180,255,0.06)' }}>
+                <p className="text-[0.62rem] font-bold uppercase tracking-[0.22em] text-[var(--color-text-muted)] mb-2">Em Linguagem Simples</p>
+                <p className="text-sm text-[var(--color-text-secondary)] leading-relaxed">{reportSections.simple}</p>
+              </div>
+            )}
+          </div>
           {result.supervisor_confidence && (
             <p className="text-[0.6rem] mt-3 font-mono text-[var(--color-text-muted)] text-right">Confiança do Laudo: {result.supervisor_confidence}%</p>
-          )}
-          {result.supervisor_justification && (
-            <div className="mt-4 pt-4 border-t border-[var(--color-border-subtle)]">
-              <div className="flex items-center gap-2 mb-2">
-                <Sparkles className="w-4 h-4 text-[var(--color-accent)]" />
-                <p className="text-[0.62rem] font-bold uppercase tracking-[0.22em] text-[var(--color-text-muted)]">Justificativa Técnica</p>
-              </div>
-              <p className="text-sm text-[var(--color-text-secondary)] leading-relaxed">{result.supervisor_justification}</p>
-            </div>
           )}
         </motion.div>
       )}
