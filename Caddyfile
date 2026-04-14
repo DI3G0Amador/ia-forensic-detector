@@ -1,21 +1,27 @@
 explorai-forense.com.br, www.explorai-forense.com.br {
-    handle_path /api/* {
-        request_body {
-            max_size 100MB
+    route {
+        handle /api/* {
+            uri strip_prefix /api
+            request_body {
+                max_size 100MB
+            }
+            reverse_proxy backend:8000
         }
-        reverse_proxy backend:8000
-    }
 
-    handle_path /pb/* {
-        request_body {
-            max_size 100MB
+        handle /pb/* {
+            uri strip_prefix /pb
+            request_body {
+                max_size 100MB
+            }
+            reverse_proxy pocketbase:8090
         }
-        reverse_proxy pocketbase:8090
-    }
 
-    root * /srv/frontend
-    try_files {path} /index.html
-    file_server
+        handle {
+            root * /srv/frontend
+            try_files {path} /index.html
+            file_server
+        }
+    }
 }
 
 api.explorai-forense.com.br {
