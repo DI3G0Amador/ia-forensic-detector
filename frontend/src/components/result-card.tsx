@@ -19,8 +19,9 @@ function getPercentColor(percent: number) {
   return getScoreColor(percent / 100)
 }
 
-function getClassificationStyle(classification: string, absoluteTrigger?: string | null) {
+function getClassificationStyle(classification: string, absoluteTrigger?: string | null, combinedVerdict?: string | null) {
   const normalized = (classification || '').toLowerCase()
+  const combined = (combinedVerdict || '').toLowerCase()
   if (!classification) {
     return { badge: 'badge-incerto', seal: 'seal-warning', color: 'var(--color-warning)', icon: HelpCircle, label: 'Incerto' }
   }
@@ -54,11 +55,17 @@ function getClassificationStyle(classification: string, absoluteTrigger?: string
   if (normalized.includes('photoshop') || normalized.includes('manipulação') || normalized.includes('editada')) {
     return { badge: 'badge-ia', seal: 'seal-warning', color: 'var(--color-warning)', icon: Scissors, label: classification }
   }
+
+  // Para evitar confusão visual, leituras reais/intactas usam sempre selo azul de imagem real.
+  if (combined === 'origem incerta + intacta') {
+    return { badge: 'badge-real', seal: 'seal-real', color: 'var(--color-success)', icon: ShieldCheck, label: 'Imagem Real' }
+  }
+
   if (normalized.includes('ia')) {
     return { badge: 'badge-ia', seal: 'seal-ia', color: 'var(--color-danger)', icon: ShieldAlert, label: classification }
   }
   if (normalized.includes('real') || normalized.includes('proveniência')) {
-    return { badge: 'badge-real', seal: 'seal-real', color: 'var(--color-success)', icon: ShieldCheck, label: classification }
+    return { badge: 'badge-real', seal: 'seal-real', color: 'var(--color-success)', icon: ShieldCheck, label: 'Imagem Real' }
   }
   return { badge: 'badge-incerto', seal: 'seal-warning', color: 'var(--color-warning)', icon: HelpCircle, label: classification || 'Incerto' }
 }
@@ -143,7 +150,7 @@ export function ResultCard({ result, previewUrl }: ResultCardProps) {
   const [isDownloadModalOpen, setIsDownloadModalOpen] = useState(false)
   const [activeTab, setActiveTab] = useState<'original' | 'ela' | 'prnu'>('original')
   
-  const style = getClassificationStyle(result.classification, result.absolute_trigger)
+  const style = getClassificationStyle(result.classification, result.absolute_trigger, result.combined_verdict)
   const probabilityColor = getPercentColor(result.ia_probability_percent)
 
   const metrics = [
@@ -231,7 +238,8 @@ export function ResultCard({ result, previewUrl }: ResultCardProps) {
   const hasDecisionSignals = dominantSignals.length > 0 || suppressedSignals.length > 0
 
   const cleanDescription = result.classification_text.replace(/^Probabilidade de IA: [\d.]+% - /i, '')
-  const matrixHeadline = result.combined_verdict || result.classification
+  const isRealPresentation = style.seal === 'seal-real'
+  const matrixHeadline = isRealPresentation ? style.label : (result.combined_verdict || result.classification)
   const matrixSummary = result.combined_summary || cleanDescription
 
   return (
