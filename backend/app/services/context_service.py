@@ -64,8 +64,8 @@ class ContextClassifier:
         # 1. Detecção de Screenshot (Usa a ferramenta existente + melhorias)
         is_scr, reason, scr_metrics = analyze_screenshot(img)
 
-        # 2. Resolução (Imagens < 800px perdem detalhes de alta frequência como PRNU)
-        is_low_res = width * height < 1200 * 1000
+        # 2. Resolução (Imagens < 0.48MP perdem detalhes de alta frequência como PRNU)
+        is_low_res = width * height < 800 * 600
 
         # 3. Estimativa de Compressão (Heurística baseada em blocos 8x8)
         block_score = ContextClassifier._detect_blockiness(img)

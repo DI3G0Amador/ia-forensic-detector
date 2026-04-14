@@ -1,5 +1,7 @@
 import base64
 import io
+import logging
+from types import SimpleNamespace
 import numpy as np
 import numpy.fft as fft
 import pywt
@@ -9,6 +11,7 @@ from scipy.ndimage import gaussian_filter
 from .ml_service import predict_image_ai
 from .context_service import ContextClassifier, ImageContext
 from .fusion_engine import FusionEngine, ForensicMetrics
+from .orchestrator import AdaptiveOrchestrator
 from tools.cmfd_tool import analyze_cloning_cmfd
 from tools.biometria_tool import analyze_anatomy, detect_face_landmarks
 from tools.metadata_tool import run_metadata_analysis
@@ -21,6 +24,10 @@ from tools.deepfake_tool import analyze_deepfake
 
 # Limite máximo de dimensão para as análises matemáticas pesadas (evitar OOM)
 MAX_IMAGE_DIMENSION = 4096
+logger = logging.getLogger(__name__)
+
+# Instância única do Orchestrator para reduzir overhead por requisição
+orchestrator = AdaptiveOrchestrator()
 
 
 def simple_ela(img: Image.Image, target_quality: int = 95) -> dict:
@@ -217,6 +224,42 @@ def analyze_image(image_data: bytes | str, allow_screenshot: bool = False) -> di
         img = Image.open(io.BytesIO(image_bytes))
         width, height = img.size
 
+        # 0. Adaptive Orchestrator - Pré-análise inteligente
+        orchestration = orchestrator.analyze(img, image_bytes)
+        logger.debug(
+            "orchestrator image_type=%s early_exit=%s motors=%s",
+            orchestration.get("image_type"),
+            orchestration.get("early_exit", False),
+            orchestration.get("route_config", {}).get("motors", []),
+        )
+
+        # Se Early Exit, retorna direto
+        if orchestration.get("early_exit"):
+            logger.info(
+                "orchestrator early_exit classification=%s fake_score=%.3f",
+                orchestration.get("classification", "Incerto"),
+                float(orchestration.get("fake_score", 0.0)),
+            )
+            return {
+                "fake_score": orchestration.get("fake_score", 0.0),
+                "classification": orchestration.get("classification", "Real"),
+                "image_type": orchestration.get("image_type"),
+                "early_exit": True,
+                "profile": orchestration.get("profile"),
+                "message": orchestration.get("classification"),
+                "ml_score": orchestration.get("fake_score", 0.0),
+                "ela_score": 0.0,
+                "prnu_var": 0.0,
+                "cfa_grad": 0.0,
+                "source_score": 0.0,
+                "tampering_score": 0.0,
+            }
+
+        # Store route config for fusion engine
+        route_config = orchestration.get("route_config", {})
+        image_type = orchestration.get("image_type", "generic")
+        profile = orchestration.get("profile", {})
+
         # 2. Classificação de Contexto (FASE 1)
         context = ContextClassifier.classify(img)
 
@@ -265,42 +308,112 @@ def analyze_image(image_data: bytes | str, allow_screenshot: bool = False) -> di
         tamper_array = np.array(img_for_tampering.convert("RGB"))
         gray_tampering = np.mean(tamper_array, axis=2).astype(float)
 
-        # Pre-step: Run face detection ONCE and share with anatomy + deepfake
-        # This avoids running MediaPipe twice (saves ~40% CPU on faces)
-        face_data = detect_face_landmarks(img)
+        # Adaptive routing: decide which engines run for this image profile
+        motors = set(route_config.get("motors", []))
+        run_ml = "convnext" in motors
+        run_ela = "ela" in motors or "ela_adaptive" in motors
+        run_prnu = "prnu" in motors
+        run_cfa = "cfa" in motors
+        run_fft = "fft" in motors
+        run_metadata = "metadata" in motors
+        run_anatomy = "anatomy" in motors
+        run_laplace = "laplace" in motors
+        run_rotation = "rotation" in motors or run_laplace or run_fft
+        run_cmfd = "cmfd" in motors or run_laplace or run_fft or run_ela
+        run_deepfake = "deepfake" in motors or run_anatomy
+
+        # Pre-step: Run face detection once only when needed
+        face_data = (
+            detect_face_landmarks(img)
+            if (run_anatomy or run_deepfake)
+            else {"face_detected": False}
+        )
 
         from concurrent.futures import ThreadPoolExecutor
 
         # Prepare precomputed dicts for tools that can use shared face data
         anatomy_precomputed = (
-            {"face_data": face_data} if face_data.get("face_detected") else {}
+            {"face_data": face_data}
+            if (run_anatomy and face_data.get("face_detected"))
+            else {}
         )
 
         with ThreadPoolExecutor(max_workers=6) as ex:
-            f_ml = ex.submit(predict_image_ai, img)
-            f_ela = ex.submit(simple_ela, img, context.estimated_quality)
-            f_cfa = ex.submit(analyze_cfa_artifacts, gray)
-            f_cmfd = ex.submit(analyze_cloning_cmfd, img_for_tampering)
-            f_anatomy = ex.submit(analyze_anatomy, img, anatomy_precomputed)
-            f_meta = ex.submit(run_metadata_analysis, img)
-            f_fft = ex.submit(analyze_fft_dual, gray)
-            f_prnu = ex.submit(analyze_prnu_variance, gray)
-            f_laplace = ex.submit(analyze_laplace_variance, gray)
-            f_rotation = ex.submit(analyze_rotation_stress, gray_tampering)
-            f_deepfake = ex.submit(analyze_deepfake, img, None, face_data)
+            f_ml = ex.submit(predict_image_ai, img) if run_ml else None
+            f_ela = (
+                ex.submit(simple_ela, img, context.estimated_quality)
+                if run_ela
+                else None
+            )
+            f_cfa = ex.submit(analyze_cfa_artifacts, gray) if run_cfa else None
+            f_cmfd = (
+                ex.submit(analyze_cloning_cmfd, img_for_tampering) if run_cmfd else None
+            )
+            f_anatomy = (
+                ex.submit(analyze_anatomy, img, anatomy_precomputed)
+                if run_anatomy
+                else None
+            )
+            f_meta = ex.submit(run_metadata_analysis, img) if run_metadata else None
+            f_fft = ex.submit(analyze_fft_dual, gray) if run_fft else None
+            f_prnu = ex.submit(analyze_prnu_variance, gray) if run_prnu else None
+            f_laplace = (
+                ex.submit(analyze_laplace_variance, gray) if run_laplace else None
+            )
+            f_rotation = (
+                ex.submit(analyze_rotation_stress, gray_tampering)
+                if run_rotation
+                else None
+            )
+            f_deepfake = (
+                ex.submit(analyze_deepfake, img, None, face_data)
+                if run_deepfake
+                else None
+            )
             # Note: statistical analysis runs synchronously with downsampling for speed
 
-            ml_score, is_ml_loaded = f_ml.result()
-            ela_data = f_ela.result()
-            cfa_grad = f_cfa.result()
-            meta_rep = f_meta.result()
-            fft_data = f_fft.result()
-            prnu_data = f_prnu.result()
-            cmfd_rep = f_cmfd.result()
-            ant_rep = f_anatomy.result()
-            lap_data = f_laplace.result()
-            rot_data = f_rotation.result()
-            deepfake_data = f_deepfake.result()
+            ml_score, is_ml_loaded = f_ml.result() if f_ml else (0.0, False)
+            ela_data = (
+                f_ela.result()
+                if f_ela
+                else {"origin_score": 0.0, "tampering_score": 0.0, "ela_heatmap": ""}
+            )
+            cfa_grad = f_cfa.result() if f_cfa else 0.0
+            meta_rep = f_meta.result() if f_meta else SimpleNamespace(raw_metrics={})
+            fft_data = (
+                f_fft.result()
+                if f_fft
+                else {
+                    "origin_fft_score": 0.0,
+                    "tampering_fft_score": 0.0,
+                    "fft_lines_count": 0,
+                    "fft_heatmap_base64": "",
+                }
+            )
+            prnu_data = (
+                f_prnu.result()
+                if f_prnu
+                else {"prnu_var": 0.0, "prnu_heatmap_base64": ""}
+            )
+            cmfd_rep = f_cmfd.result() if f_cmfd else SimpleNamespace(raw_metrics={})
+            ant_rep = (
+                f_anatomy.result()
+                if f_anatomy
+                else SimpleNamespace(score=0.0, raw_metrics={})
+            )
+            lap_data = (
+                f_laplace.result()
+                if f_laplace
+                else {"laplace_var": 0.0, "laplace_anomaly_score": 0.0}
+            )
+            rot_data = (
+                f_rotation.result() if f_rotation else {"rotation_stress_score": 0.0}
+            )
+            deepfake_data = (
+                f_deepfake.result()
+                if f_deepfake
+                else {"deepfake_score": 0.0, "signals": [], "face_detected": False}
+            )
 
         # Run statistical analysis synchronously (fast due to downsampling)
         stat_data = analyze_statistics(img)
@@ -328,12 +441,17 @@ def analyze_image(image_data: bytes | str, allow_screenshot: bool = False) -> di
             known_ai_signature=known_ai_signature,
             deepfake_score=deepfake_data.get("deepfake_score", 0.0),
             deepfake_signals=deepfake_data.get("signals", []),
+            received_size=f"{width}x{height}",
         )
 
-        res = FusionEngine.evaluate(metrics, context)
+        res = FusionEngine.evaluate(metrics, context, image_type=image_type)
 
         return {
             "received_size": f"{width}x{height}",
+            "image_type": image_type,
+            "profile": profile,
+            "route_config": route_config,
+            "early_exit": False,
             "prnu_var": round(metrics.prnu_var, 4),
             "cfa_grad": round(cfa_grad, 2),
             "ml_score": round(ml_score, 4) if is_ml_loaded else 0.0,
