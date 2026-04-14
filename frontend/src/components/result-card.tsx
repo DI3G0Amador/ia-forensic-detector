@@ -286,52 +286,50 @@ export function ResultCard({ result, previewUrl }: ResultCardProps) {
       </motion.div>
 
       {/* Main Split Grid (Desktop) */}
-      <div className={`grid grid-cols-1 ${tabs.length > 1 ? 'lg:grid-cols-2' : ''} gap-6`}>
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Left Column: Spectral Viewer */}
-        {tabs.length > 1 && (
-          <div className="space-y-6">
-            <motion.div variants={itemVariants} className="card p-0 overflow-hidden border-2 border-accent-glow h-full">
-              <div className="p-4 border-b border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] flex items-center justify-between">
-                <h3 className="text-sm font-semibold flex items-center gap-2">Visualizador de Espectro Forense</h3>
-                <span className="text-[0.6rem] px-2 py-1 rounded bg-accent-glow text-accent font-bold border border-accent-strong uppercase tracking-tighter">Análise de Camadas</span>
+        <div className="space-y-6">
+          <motion.div variants={itemVariants} className="card p-0 overflow-hidden border-2 border-accent-glow h-full">
+            <div className="p-4 border-b border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] flex items-center justify-between">
+              <h3 className="text-sm font-semibold flex items-center gap-2">Visualizador de Espectro Forense</h3>
+              <span className="text-[0.6rem] px-2 py-1 rounded bg-accent-glow text-accent font-bold border border-accent-strong uppercase tracking-tighter">Análise de Camadas</span>
+            </div>
+            <div className="flex flex-col">
+              <div className="relative w-full aspect-video bg-black overflow-hidden group">
+                <AnimatePresence mode="wait">
+                  <motion.img
+                    key={activeTab}
+                    src={tabs.find(t => t.id === activeTab)?.src}
+                    initial={{ opacity: 0, scale: 1.02 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    exit={{ opacity: 0, scale: 0.98 }}
+                    transition={{ duration: 0.3 }}
+                    className="w-full h-full object-contain"
+                  />
+                </AnimatePresence>
               </div>
-              <div className="flex flex-col">
-                <div className="relative w-full aspect-video bg-black overflow-hidden group">
-                  <AnimatePresence mode="wait">
-                    <motion.img
-                      key={activeTab}
-                      src={tabs.find(t => t.id === activeTab)?.src}
-                      initial={{ opacity: 0, scale: 1.02 }}
-                      animate={{ opacity: 1, scale: 1 }}
-                      exit={{ opacity: 0, scale: 0.98 }}
-                      transition={{ duration: 0.3 }}
-                      className="w-full h-full object-contain"
-                    />
-                  </AnimatePresence>
-                </div>
-                <div className="p-6 bg-[rgba(10,10,10,0.6)] backdrop-blur-sm border-t border-white/5 mt-auto">
-                  <div className="flex flex-wrap gap-2 justify-center">
-                    {tabs.map(tab => (
-                      <button
-                        key={tab.id}
-                        onClick={() => setActiveTab(tab.id)}
-                        className={`px-4 py-2 text-[0.6rem] font-bold uppercase tracking-widest rounded-lg border transition-all duration-300 ${activeTab === tab.id ? 'opacity-100' : 'opacity-40 grayscale hover:opacity-100 hover:grayscale-0'}`}
-                        style={{ 
-                          color: tab.color, 
-                          borderColor: activeTab === tab.id ? tab.color : 'rgba(255,255,255,0.05)', 
-                          background: activeTab === tab.id ? `${tab.color}15` : 'rgba(255,255,255,0.02)',
-                          boxShadow: activeTab === tab.id ? `0 0 15px ${tab.color}20` : 'none'
-                        }}
-                      >
-                        {tab.label}
-                      </button>
-                    ))}
-                  </div>
+              <div className="p-6 bg-[rgba(10,10,10,0.6)] backdrop-blur-sm border-t border-white/5 mt-auto">
+                <div className="flex flex-wrap gap-2 justify-center">
+                  {tabs.map(tab => (
+                    <button
+                      key={tab.id}
+                      onClick={() => setActiveTab(tab.id)}
+                      className={`px-4 py-2 text-[0.6rem] font-bold uppercase tracking-widest rounded-lg border transition-all duration-300 ${activeTab === tab.id ? 'opacity-100' : 'opacity-40 grayscale hover:opacity-100 hover:grayscale-0'}`}
+                      style={{ 
+                        color: tab.color, 
+                        borderColor: activeTab === tab.id ? tab.color : 'rgba(255,255,255,0.05)', 
+                        background: activeTab === tab.id ? `${tab.color}15` : 'rgba(255,255,255,0.02)',
+                        boxShadow: activeTab === tab.id ? `0 0 15px ${tab.color}20` : 'none'
+                      }}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
                 </div>
               </div>
-            </motion.div>
-          </div>
-        )}
+            </div>
+          </motion.div>
+        </div>
 
         {/* Right Column: Technical Metrics */}
         <div className="space-y-6">

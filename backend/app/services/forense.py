@@ -311,7 +311,9 @@ def analyze_image(image_data: bytes | str, allow_screenshot: bool = False) -> di
         # Adaptive routing: decide which engines run for this image profile
         motors = set(route_config.get("motors", []))
         run_ml = "convnext" in motors
-        run_ela = "ela" in motors or "ela_adaptive" in motors
+        # ELA e um dos visuais mais importantes para a UI e e barata o suficiente
+        # para sempre ser calculada, mesmo quando nao pesar na rota principal.
+        run_ela = True
         run_prnu = "prnu" in motors
         run_cfa = "cfa" in motors
         run_fft = "fft" in motors
