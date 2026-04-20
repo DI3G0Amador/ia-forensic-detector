@@ -60,6 +60,14 @@ services:
       - backend
       - pocketbase
 
+  cloudflare-tunnel:
+    image: cloudflare/cloudflared:latest
+    container_name: explorai-tunnel
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run --token ${CLOUDFLARE_TUNNEL_TOKEN}
+    depends_on:
+      - caddy
+
 volumes:
   pocketbase_data:
   caddy_data:
