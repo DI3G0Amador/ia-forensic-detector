@@ -1,14 +1,21 @@
+import asyncio
 from datetime import datetime, timedelta, timezone
 import logging
 import re
 
-from fastapi import APIRouter, HTTPException, Depends, Request
+from fastapi import APIRouter, Depends, Request
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from httpx import AsyncClient, HTTPStatusError
 
 from ..core.config import settings
 from ..core.exceptions import DomainError
-from ..schemas.analysis_params import AnalysisIdParam, PackIdParam, PlanIdParam
+from ..schemas.analysis_params import (
+    AnalysisIdParam,
+    PackIdParam,
+    PageParam,
+    PerPageParam,
+    PlanIdParam,
+)
 from ..schemas.payments import PaymentRequest
 from ..services.billing_catalog import get_catalog, get_pack, get_plan
 from ..services.payment_service import AsaasService
@@ -17,11 +24,14 @@ from ..services.pocketbase_service import (
     _get_admin_token,
     authenticate_user,
     get_or_create_subscription,
+    _PROCESSED_OPS
 )
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["Pagamentos"])
 security = HTTPBearer()
+
+_PAYMENT_LOCKS: dict[str, asyncio.Lock] = {}
 
 PAID_EVENTS = {"PAYMENT_RECEIVED", "PAYMENT_CONFIRMED"}
 PAID_STATUSES = {"RECEIVED", "CONFIRMED", "RECEIVED_IN_CASH", "OVERDUE_RECEIVED"}
@@ -73,6 +83,12 @@ def _is_paid_event(event: str | None) -> bool:
 
 def _is_paid_status(status: str | None) -> bool:
     return bool(status and status.upper() in PAID_STATUSES)
+
+
+def _get_payment_lock(key: str) -> asyncio.Lock:
+    if key not in _PAYMENT_LOCKS:
+        _PAYMENT_LOCKS[key] = asyncio.Lock()
+    return _PAYMENT_LOCKS[key]
 
 
 async def _get_user_profile(client: AsyncClient, user_id: str) -> dict:
@@ -170,27 +186,28 @@ async def _apply_purchase_effects(client: AsyncClient, purchase: dict) -> None:
 
 async def _process_paid_purchase(client: AsyncClient, purchase_id: str) -> bool:
     """Processa compra paga com idempotencia por status final."""
-    purchase = await _get_purchase_admin(client, purchase_id)
-    if not purchase:
-        logger.warning("payments.process purchase_not_found purchase=%s", purchase_id)
-        return False
+    async with _get_payment_lock(purchase_id):
+        purchase = await _get_purchase_admin(client, purchase_id)
+        if not purchase:
+            logger.warning("payments.process purchase_not_found purchase=%s", purchase_id)
+            return False
 
-    status = purchase.get("status")
-    if status == "paid":
-        logger.info("payments.process already_paid purchase=%s", purchase_id)
-        return False
+        status = purchase.get("status")
+        if status == "paid":
+            logger.info("payments.process already_paid purchase=%s", purchase_id)
+            return False
 
-    await _apply_purchase_effects(client, purchase)
-    await _set_purchase_status(client, purchase_id, "paid")
+        await _apply_purchase_effects(client, purchase)
+        await _set_purchase_status(client, purchase_id, "paid")
 
-    logger.info(
-        "payments.process applied purchase=%s user=%s type=%s target=%s",
-        purchase_id,
-        purchase.get("user"),
-        purchase.get("type"),
-        purchase.get("target_id"),
-    )
-    return True
+        logger.info(
+            "payments.process applied purchase=%s user=%s type=%s target=%s",
+            purchase_id,
+            purchase.get("user"),
+            purchase.get("type"),
+            purchase.get("target_id"),
+        )
+        return True
 
 
 async def _get_subscription_admin(client: AsyncClient, user_id: str) -> dict:
@@ -268,12 +285,13 @@ async def _create_checkout_pix(
     cpf_cnpj = request_document or profile_document
 
     if require_document and not cpf_cnpj:
-        raise HTTPException(
-            status_code=400,
-            detail=(
+        raise DomainError(
+            code="PAYMENTS_DOCUMENT_REQUIRED",
+            message=(
                 "Para gerar cobrança PIX é necessário CPF/CNPJ do cliente. "
                 "Informe o CPF/CNPJ no checkout para continuar."
             ),
+            status_code=400,
         )
 
     if persist_document and request_document:
@@ -347,9 +365,10 @@ async def _create_checkout_pix(
             e.response.status_code,
             body,
         )
-        raise HTTPException(
+        raise DomainError(
+            code="PAYMENTS_PIX_GATEWAY_FAILED",
+            message="Falha ao gerar cobrança PIX no gateway de pagamento.",
             status_code=502,
-            detail="Falha ao gerar cobrança PIX no gateway de pagamento.",
         )
     except Exception as e:
         logger.error(
@@ -358,9 +377,10 @@ async def _create_checkout_pix(
             purchase_id,
             e,
         )
-        raise HTTPException(
+        raise DomainError(
+            code="PAYMENTS_PIX_INIT_FAILED",
+            message="Falha ao iniciar cobrança PIX.",
             status_code=500,
-            detail="Falha ao iniciar cobrança PIX.",
         )
 
     await _attach_asaas_payment_id(client, purchase_id, pix_data["payment_id"])
@@ -415,12 +435,13 @@ async def _create_checkout_subscription(
     cpf_cnpj = request_document or profile_document
 
     if require_document and not cpf_cnpj:
-        raise HTTPException(
-            status_code=400,
-            detail=(
+        raise DomainError(
+            code="PAYMENTS_DOCUMENT_REQUIRED",
+            message=(
                 "Para gerar assinatura é necessário CPF/CNPJ do cliente. "
                 "Informe o documento no checkout para continuar."
             ),
+            status_code=400,
         )
 
     if persist_document and request_document:
@@ -449,9 +470,10 @@ async def _create_checkout_subscription(
     except HTTPStatusError as e:
         body = e.response.text
         extracted = _extract_asaas_error_message(body)
-        raise HTTPException(
+        raise DomainError(
+            code="PAYMENTS_SUBSCRIPTION_GATEWAY_FAILED",
+            message="Falha ao gerar assinatura PIX no gateway de pagamento.",
             status_code=502,
-            detail="Falha ao gerar Assinatura PIX no gateway de pagamento.",
         )
     except Exception as e:
         logger.error("checkout_sub.unexpected err=%s", e)
@@ -563,24 +585,55 @@ async def get_my_billing(credentials: HTTPAuthorizationCredentials = Depends(sec
 
 
 @router.get("/history")
-async def get_payment_history(credentials: HTTPAuthorizationCredentials = Depends(security)):
+async def get_payment_history(
+    page: PageParam = 1,
+    per_page: PerPageParam = 10,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
     """Lista as compras/cobranças do usuário."""
     authorization = f"Bearer {credentials.credentials}"
     async with AsyncClient(timeout=10.0) as client:
         user_id = await authenticate_user(client, authorization)
         admin_token = await _get_admin_token(client)
 
-        resp = await client.get(
-            f"{POCKETBASE_URL}/api/collections/purchases/records",
-            headers={"Authorization": admin_token},
-        )
-        resp.raise_for_status()
-        all_items = resp.json().get("items", [])
-        # Filtra por user no Python (mesmo approach do analyses)
-        user_items = [i for i in all_items if i.get("user") == user_id]
-        user_items.sort(key=lambda x: x.get("created", ""), reverse=True)
+        try:
+            resp = await client.get(
+                f"{POCKETBASE_URL}/api/collections/purchases/records",
+                params={
+                    "filter": f'user="{user_id}"',
+                    "sort": "-created",
+                    "page": page,
+                    "perPage": per_page,
+                },
+                headers={"Authorization": admin_token},
+            )
+            resp.raise_for_status()
+            payload = resp.json()
+            user_items = payload.get("items", [])
+            total_items = payload.get("totalItems", len(user_items))
+            total_pages = payload.get("totalPages", 1)
+        except HTTPStatusError as e:
+            logger.warning(f"[PAYMENTS_HISTORY] Filter err. Fallback p/ memory fetch. err={e.response.text}")
+            resp = await client.get(
+                f"{POCKETBASE_URL}/api/collections/purchases/records",
+                params={"perPage": 500},
+                headers={"Authorization": admin_token},
+            )
+            resp.raise_for_status()
+            all_items = resp.json().get("items", [])
+            user_items = [i for i in all_items if i.get("user") == user_id]
+            user_items.sort(key=lambda x: x.get("created", ""), reverse=True)
+            total_items = len(user_items)
+            total_pages = (total_items + per_page - 1) // per_page if per_page > 0 else 1
+            start_idx = (page - 1) * per_page
+            end_idx = start_idx + per_page
+            user_items = user_items[start_idx:end_idx]
 
         return {
+            "page": page,
+            "perPage": per_page,
+            "totalItems": total_items,
+            "totalPages": total_pages,
             "items": [
                 {
                     "id": item["id"],
@@ -766,24 +819,27 @@ async def asaas_webhook(request: Request):
     )
 
     if _is_paid_event(event) and purchase_id:
-        async with AsyncClient(timeout=15.0) as client:
-            subscription_id = payment.get("subscription")
-            if subscription_id:
-                # É uma mensalidade de assinatura que acabou de ser paga
-                # Verificamos a purchase matriz
-                purchase = await _get_purchase_admin(client, purchase_id)
-                if purchase:
-                    # Garantir que só aplica os creditos mensais 1x por payment ID processado
-                    # Como workaround rápido, o purchase vai sempre "zerar" os créditos da assinatura no teto da cota.
-                    # Se múltiplos webhooks repetidos idênticos do Asaas baterem para o MESMO payment, ele aplicará as cotas idênticas teto, o que já é idempotente pela natureza fixa dos créditos nas assinaturas.
-                    await _apply_purchase_effects(client, purchase)
-                    
-                    # Garantir marco "paid" caso estivesse pendente (1o mês)
-                    if purchase.get("status") != "paid":
-                        await _set_purchase_status(client, purchase_id, "paid")
-            else:
-                # Pagamento Avulso Tradicional
-                await _process_paid_purchase(client, purchase_id)
+        dedupe_key = f"webhook_{asaas_payment_id}_{event}"
+        if not await _PROCESSED_OPS.claim(dedupe_key):
+            logger.info("asaas.webhook duplicado. Identificador=%s_%s ignorado.", asaas_payment_id, event)
+            return {"status": "ok_ignored_duplicate"}
+
+        try:
+            async with AsyncClient(timeout=15.0) as client:
+                subscription_id = payment.get("subscription")
+                if subscription_id:
+                    async with _get_payment_lock(purchase_id):
+                        purchase = await _get_purchase_admin(client, purchase_id)
+                        if purchase and purchase.get("status") != "paid":
+                            await _apply_purchase_effects(client, purchase)
+                            await _set_purchase_status(client, purchase_id, "paid")
+                else:
+                    await _process_paid_purchase(client, purchase_id)
+        except Exception:
+            await _PROCESSED_OPS.release(dedupe_key)
+            raise
+        else:
+            await _PROCESSED_OPS.complete(dedupe_key)
 
     return {"status": "ok"}
 

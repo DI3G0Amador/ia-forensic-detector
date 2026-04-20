@@ -8,6 +8,7 @@ from datetime import datetime, timedelta
 from typing import Optional, Dict, Any
 from httpx import AsyncClient, HTTPStatusError
 from ..core.config import settings
+from ..core.retry import with_retry
 
 logger = logging.getLogger(__name__)
 
@@ -24,6 +25,7 @@ class AsaasService:
         return {"access_token": ASAAS_API_KEY, "Content-Type": "application/json"}
 
     @staticmethod
+    @with_retry()
     async def create_customer(
         client: AsyncClient,
         name: str,
@@ -50,6 +52,7 @@ class AsaasService:
             raise
 
     @staticmethod
+    @with_retry()
     async def find_customer_by_external_reference(
         client: AsyncClient, external_reference: str
     ) -> Optional[str]:
@@ -68,6 +71,7 @@ class AsaasService:
             return None
 
     @staticmethod
+    @with_retry()
     async def find_customer_by_email(client: AsyncClient, email: str) -> Optional[str]:
         try:
             resp = await client.get(
@@ -84,6 +88,7 @@ class AsaasService:
             return None
 
     @staticmethod
+    @with_retry(max_attempts=2)
     async def update_customer_document(
         client: AsyncClient, customer_id: str, cpf_cnpj: str
     ) -> None:
@@ -148,6 +153,7 @@ class AsaasService:
         )
 
     @staticmethod
+    @with_retry()
     async def create_pix_payment(
         client: AsyncClient,
         customer_id: str,
@@ -211,6 +217,7 @@ class AsaasService:
             raise
 
     @staticmethod
+    @with_retry()
     async def create_subscription(
         client: AsyncClient,
         customer_id: str,
@@ -299,6 +306,7 @@ class AsaasService:
             raise
 
     @staticmethod
+    @with_retry(max_attempts=4)
     async def get_payment(client: AsyncClient, payment_id: str) -> Dict[str, Any]:
         """Busca status de um pagamento no Asaas."""
         resp = await client.get(

@@ -4,15 +4,79 @@ Serviço dedicado para comunicação com o PocketBase.
 
 import json
 import logging
+import asyncio
+import time
+from collections import OrderedDict
 from datetime import datetime, timedelta, timezone
 
-from fastapi import HTTPException
 from httpx import AsyncClient, HTTPStatusError
 
 from ..core.config import settings
 from ..core.exceptions import DomainError
+from ..core.retry import with_retry
 
 logger = logging.getLogger(__name__)
+
+# Controle de Concorrência e Idempotência
+_CREDIT_LOCKS: dict[str, asyncio.Lock] = {}
+
+
+def _get_credit_lock(sub_id: str) -> asyncio.Lock:
+    if sub_id not in _CREDIT_LOCKS:
+        _CREDIT_LOCKS[sub_id] = asyncio.Lock()
+    return _CREDIT_LOCKS[sub_id]
+
+
+class IdempotencyCache:
+    def __init__(self, ttl_seconds: int = 3600, max_size: int = 5000):
+        self.cache: OrderedDict[str, float] = OrderedDict()
+        self.in_flight: set[str] = set()
+        self.ttl = ttl_seconds
+        self.max_size = max_size
+        self.lock = asyncio.Lock()
+
+    def _prune_locked(self) -> None:
+        now = time.time()
+        expired_keys = [
+            key for key, timestamp in self.cache.items() if now - timestamp >= self.ttl
+        ]
+        for key in expired_keys:
+            self.cache.pop(key, None)
+
+        while len(self.cache) > self.max_size:
+            self.cache.popitem(last=False)
+
+    async def claim(self, key: str) -> bool:
+        if not key:
+            return True
+        async with self.lock:
+            self._prune_locked()
+            if key in self.cache or key in self.in_flight:
+                return False
+            self.in_flight.add(key)
+            return True
+
+    async def complete(self, key: str) -> None:
+        if not key:
+            return
+        async with self.lock:
+            self.in_flight.discard(key)
+            self.cache[key] = time.time()
+            self.cache.move_to_end(key)
+            self._prune_locked()
+
+    async def release(self, key: str) -> None:
+        if not key:
+            return
+        async with self.lock:
+            self.in_flight.discard(key)
+
+    async def clear(self) -> None:
+        async with self.lock:
+            self.cache.clear()
+            self.in_flight.clear()
+
+_PROCESSED_OPS = IdempotencyCache()
 
 POCKETBASE_URL = settings.POCKETBASE_URL
 PB_ADMIN_EMAIL = settings.POCKETBASE_ADMIN_EMAIL
@@ -22,6 +86,7 @@ _admin_token = None
 _admin_token_expiry = None
 
 
+@with_retry()
 async def _get_admin_token(client: AsyncClient) -> str:
     """Obtém ou renova dinamicamente o token de Administrador do PocketBase."""
     global _admin_token, _admin_token_expiry
@@ -68,6 +133,7 @@ async def _get_admin_token(client: AsyncClient) -> str:
             )
 
 
+@with_retry()
 async def authenticate_user(client: AsyncClient, authorization: str) -> str:
     """Valida o token Bearer com o PocketBase e retorna o user_id."""
     try:
@@ -98,6 +164,7 @@ async def authenticate_user(client: AsyncClient, authorization: str) -> str:
         )
 
 
+@with_retry()
 async def get_or_create_subscription(
     client: AsyncClient, user_id: str, authorization: str
 ) -> tuple[str, str, int, int]:
@@ -175,32 +242,100 @@ async def get_or_create_subscription(
         )
 
 
+@with_retry()
 async def deduct_credit(
-    client: AsyncClient, sub_id: str, credits_remaining: int, authorization: str
+    client: AsyncClient, sub_id: str, authorization: str, operation_key: str | None = None
 ) -> None:
-    """Consome 1 crédito da assinatura do usuário."""
-    admin_token = await _get_admin_token(client)
-    resp = await client.patch(
-        f"{POCKETBASE_URL}/api/collections/subscriptions/records/{sub_id}",
-        json={"credits_remaining": credits_remaining},
-        headers={"Authorization": admin_token, "Content-Type": "application/json"},
-    )
-    resp.raise_for_status()
+    """Consome 1 crédito da assinatura do usuário com atomicidade garantida."""
+    dedupe_key = f"credits_{operation_key}" if operation_key else None
+    if dedupe_key and not await _PROCESSED_OPS.claim(dedupe_key):
+        logger.info("deduct_credit duplicado/ignorado para operation_key=%s", operation_key)
+        return
+
+    try:
+        admin_token = await _get_admin_token(client)
+        lock = _get_credit_lock(sub_id)
+
+        async with lock:
+            sub_response = await client.get(
+                f"{POCKETBASE_URL}/api/collections/subscriptions/records/{sub_id}",
+                headers={"Authorization": admin_token},
+            )
+            sub_response.raise_for_status()
+            sub_data = sub_response.json()
+            current_credits = sub_data.get("credits_remaining", 0)
+
+            if current_credits <= 0:
+                raise DomainError(
+                    code="INSUFFICIENT_CREDITS",
+                    message="Você não possui créditos suficientes.",
+                    status_code=403,
+                )
+
+            resp = await client.patch(
+                f"{POCKETBASE_URL}/api/collections/subscriptions/records/{sub_id}",
+                json={"credits_remaining": current_credits - 1},
+                headers={"Authorization": admin_token, "Content-Type": "application/json"},
+            )
+            resp.raise_for_status()
+    except Exception:
+        if dedupe_key:
+            await _PROCESSED_OPS.release(dedupe_key)
+        raise
+    else:
+        if dedupe_key:
+            await _PROCESSED_OPS.complete(dedupe_key)
 
 
+@with_retry()
 async def deduct_report_credit(
-    client: AsyncClient, sub_id: str, reports_remaining: int
+    client: AsyncClient, sub_id: str, operation_key: str | None = None
 ) -> None:
-    """Consome 1 crédito de relatório da conta do usuário (Requer Admin)."""
-    admin_token = await _get_admin_token(client)
-    resp = await client.patch(
-        f"{POCKETBASE_URL}/api/collections/subscriptions/records/{sub_id}",
-        json={"reports_remaining": reports_remaining},
-        headers={"Authorization": admin_token, "Content-Type": "application/json"},
-    )
-    resp.raise_for_status()
+    """Consome 1 crédito de relatório da conta do usuário com atomicidade (Requer Admin)."""
+    dedupe_key = f"report_{operation_key}" if operation_key else None
+    if dedupe_key and not await _PROCESSED_OPS.claim(dedupe_key):
+        logger.info(
+            "deduct_report_credit duplicado/ignorado para operation_key=%s",
+            operation_key,
+        )
+        return
+
+    try:
+        admin_token = await _get_admin_token(client)
+        lock = _get_credit_lock(sub_id)
+
+        async with lock:
+            sub_response = await client.get(
+                f"{POCKETBASE_URL}/api/collections/subscriptions/records/{sub_id}",
+                headers={"Authorization": admin_token},
+            )
+            sub_response.raise_for_status()
+            sub_data = sub_response.json()
+            reports_left = sub_data.get("reports_remaining", 0)
+
+            if reports_left <= 0:
+                raise DomainError(
+                    code="INSUFFICIENT_REPORT_CREDITS",
+                    message="Você não possui créditos de laudos premium.",
+                    status_code=403,
+                )
+
+            resp = await client.patch(
+                f"{POCKETBASE_URL}/api/collections/subscriptions/records/{sub_id}",
+                json={"reports_remaining": reports_left - 1},
+                headers={"Authorization": admin_token, "Content-Type": "application/json"},
+            )
+            resp.raise_for_status()
+    except Exception:
+        if dedupe_key:
+            await _PROCESSED_OPS.release(dedupe_key)
+        raise
+    else:
+        if dedupe_key:
+            await _PROCESSED_OPS.complete(dedupe_key)
 
 
+@with_retry()
 async def save_analysis_log(
     client: AsyncClient,
     user_id: str,
@@ -257,36 +392,55 @@ async def save_analysis_log(
         response.raise_for_status()
         return response.json().get("id")
     except HTTPStatusError as e:
-        logger.error(f"HTTPStatusError PocketBase: {e.response.text}")
-        return None
+        logger.error("pocketbase.save_analysis_log_http_error user_id=%s status=%s body=%s", user_id, e.response.status_code, e.response.text)
+        raise DomainError(
+            code="ANALYSIS_LOG_PERSIST_FAILED",
+            message="Erro interno ao salvar o resultado da análise.",
+            status_code=500,
+        )
     except Exception as e:
-        logger.error(f"Falha ao salvar log de análise no PocketBase: {e}")
-        return None
+        logger.exception("pocketbase.save_analysis_log_error user_id=%s", user_id)
+        raise DomainError(
+            code="ANALYSIS_LOG_PERSIST_FAILED",
+            message="Erro interno ao salvar o resultado da análise.",
+            status_code=500,
+        )
 
 
+@with_retry()
 async def get_user_analyses(client: AsyncClient, user_id: str, page: int = 1, per_page: int = 10) -> dict:
-    """Busca o histórico de análises do usuário via admin token com paginação simulada (devido ao bug do PB v0.23)."""
+    """Busca o histórico de análises do usuário filtrado de forma nativa e segura no Database."""
     try:
         admin_token = await _get_admin_token(client)
         
-        # GET simples sem filter (contorna bug de parâmetros de query no PocketBase v0.23)
         response = await client.get(
             f"{POCKETBASE_URL}/api/collections/analyses/records",
-            params={"perPage": 500},  # Busca os mais recentes de forma flexível sem quebrar com o filter
+            params={
+                "filter": f'user="{user_id}"',
+                "sort": "-created",
+                "page": page,
+                "perPage": per_page
+            },
             headers={"Authorization": admin_token},
         )
         response.raise_for_status()
+        return response.json()
+    except HTTPStatusError as e:
+        logger.warning(f"[HISTORY] Filter error (verificar PB versão). Fallback p/ memory fetch. err={e.response.text}")
         
-        all_items = response.json().get("items", [])
-        
-        # Filtra por user e ordena por data no Python (Fallback)
+        # Fallback (para quando PB v0.23 estiver ignorando query params)
+        fallback_resp = await client.get(
+            f"{POCKETBASE_URL}/api/collections/analyses/records",
+            params={"perPage": 500},
+            headers={"Authorization": admin_token},
+        )
+        fallback_resp.raise_for_status()
+        all_items = fallback_resp.json().get("items", [])
         user_items = [i for i in all_items if i.get("user") == user_id]
         user_items.sort(key=lambda x: x.get("created", ""), reverse=True)
         
-        # Paginação in-memory para manter integridade com o novo array paginado do FrontEnd
         total_items = len(user_items)
         total_pages = (total_items + per_page - 1) // per_page if per_page > 0 else 1
-        
         start_idx = (page - 1) * per_page
         end_idx = start_idx + per_page
         paginated_items = user_items[start_idx:end_idx]
@@ -299,10 +453,15 @@ async def get_user_analyses(client: AsyncClient, user_id: str, page: int = 1, pe
             "totalPages": total_pages
         }
     except Exception as e:
-        logger.error(f"[HISTORY] Erro: {e}")
-        return {"items": [], "totalItems": 0, "page": page, "perPage": per_page, "totalPages": 0}
+        logger.exception("pocketbase.get_user_analyses_error user_id=%s page=%s per_page=%s", user_id, page, per_page)
+        raise DomainError(
+            code="ANALYSIS_HISTORY_FETCH_FAILED",
+            message="Erro interno ao carregar o histórico de análises.",
+            status_code=500,
+        )
 
 
+@with_retry()
 async def delete_analysis_record(
     client: AsyncClient, user_id: str, record_id: str
 ) -> bool:
@@ -321,7 +480,11 @@ async def delete_analysis_record(
             logger.warning(
                 f"Tentativa de deleção não autorizada do registro {record_id} pelo usuário {user_id}"
             )
-            return False
+            raise DomainError(
+                code="ANALYSIS_RECORD_FORBIDDEN",
+                message="Você não tem permissão para excluir este registro.",
+                status_code=403,
+            )
 
         # Exclui definitivamente do banco
         delete_response = await client.delete(
@@ -330,6 +493,23 @@ async def delete_analysis_record(
         )
         delete_response.raise_for_status()
         return True
+    except HTTPStatusError as e:
+        if e.response.status_code == 404:
+            raise DomainError(
+                code="ANALYSIS_RECORD_NOT_FOUND",
+                message="Registro de análise não encontrado.",
+                status_code=404,
+            )
+        logger.exception("pocketbase.delete_analysis_record_http_error record_id=%s user_id=%s", record_id, user_id)
+        raise DomainError(
+            code="ANALYSIS_RECORD_DELETE_FAILED",
+            message="Erro interno ao excluir o registro de análise.",
+            status_code=500,
+        )
     except Exception as e:
-        logger.error(f"Falha ao excluir registro de análise {record_id}: {e}")
-        return False
+        logger.exception("pocketbase.delete_analysis_record_error record_id=%s user_id=%s", record_id, user_id)
+        raise DomainError(
+            code="ANALYSIS_RECORD_DELETE_FAILED",
+            message="Erro interno ao excluir o registro de análise.",
+            status_code=500,
+        )

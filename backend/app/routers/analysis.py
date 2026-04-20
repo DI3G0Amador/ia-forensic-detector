@@ -1,7 +1,8 @@
 import asyncio
 import logging
+import uuid
 from time import perf_counter
-from fastapi import APIRouter, HTTPException, Request, Depends, UploadFile, File, Form
+from fastapi import APIRouter, Request, Depends, UploadFile, File, Form
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from slowapi import Limiter
 from slowapi.util import get_remote_address
@@ -53,11 +54,15 @@ async def get_credits(credentials: HTTPAuthorizationCredentials = Depends(securi
                 "reports_left": reports_left,
                 "plan": plan,
             }
-        except HTTPException:
+        except DomainError:
             raise
-        except Exception as e:
+        except Exception:
             logger.exception("analysis.get_credits_error")
-            raise HTTPException(status_code=500, detail="Erro interno no servidor.")
+            raise DomainError(
+                code="ANALYSIS_CREDITS_FETCH_FAILED",
+                message="Erro interno ao carregar os créditos do usuário.",
+                status_code=500,
+            )
 
 
 @router.get("/history")
@@ -75,11 +80,15 @@ async def get_history(
                 client, user_id, page=page, per_page=per_page
             )
             return data
-        except HTTPException:
+        except DomainError:
             raise
-        except Exception as e:
+        except Exception:
             logger.exception("analysis.get_history_error")
-            raise HTTPException(status_code=500, detail="Erro interno no servidor.")
+            raise DomainError(
+                code="ANALYSIS_HISTORY_FETCH_FAILED",
+                message="Erro interno ao carregar o histórico de análises.",
+                status_code=500,
+            )
 
 
 @router.delete("/history/{record_id}")
@@ -91,18 +100,17 @@ async def delete_history_item(
     async with AsyncClient(timeout=10.0) as client:
         try:
             user_id = await authenticate_user(client, authorization)
-            success = await delete_analysis_record(client, user_id, record_id)
-            if not success:
-                raise HTTPException(
-                    status_code=400,
-                    detail="Não foi possível excluir o registro ou você não tem permissão.",
-                )
+            await delete_analysis_record(client, user_id, record_id)
             return {"message": "Registro excluído com sucesso."}
-        except HTTPException:
+        except DomainError:
             raise
-        except Exception as e:
+        except Exception:
             logger.exception("analysis.delete_history_item_error record_id=%s", record_id)
-            raise HTTPException(status_code=500, detail="Erro interno no servidor.")
+            raise DomainError(
+                code="ANALYSIS_RECORD_DELETE_FAILED",
+                message="Erro interno ao excluir o registro de análise.",
+                status_code=500,
+            )
 
 
 @router.post("/analyze", response_model=AnalysisResponse)
@@ -184,11 +192,12 @@ async def analyze_endpoint(
                     message="A análise está levando mais tempo que o esperado. A imagem pode ser muito grande ou o servidor está sobrecarregado. Tente uma imagem menor (até 10MB).",
                     status_code=504,
                 )
-            except Exception as e:
+            except Exception:
                 logger.exception("analysis.forensic_processing_error")
-                raise HTTPException(
+                raise DomainError(
+                    code="ANALYSIS_PROCESSING_FAILED",
+                    message="Erro interno no processamento da imagem.",
                     status_code=500,
-                    detail="Erro interno no servidor.",
                 )
             timing_ms["forensic"] = (perf_counter() - t_forensic) * 1000
 
@@ -220,19 +229,27 @@ async def analyze_endpoint(
         credit_used = False
         credit_message = "Não consumiu crédito (provável real/incerto)"
 
+        # Definir Operation Key para idempotência
+        operation_key = getattr(request.state, "request_id", None) or str(uuid.uuid4())
+
         # 4. Gerenciar créditos se IA detectada
         if is_ia:
-            if credits_left <= 0:
-                raise DomainError(
-                    code="ANALYSIS_CREDITS_EXHAUSTED",
-                    message="Limite diário gratuito de análises atingido. Compre créditos ou aguarde o reset amanhã.",
-                    status_code=403,
-                )
+            t_deduct = perf_counter()
+            try:
+                await deduct_credit(client, sub_id, authorization, operation_key=operation_key)
+            except DomainError as de:
+                # Transforma genérico insuff. credits numa mensagem polida pro Frontend
+                if de.code == "INSUFFICIENT_CREDITS":
+                    raise DomainError(
+                        code="ANALYSIS_CREDITS_EXHAUSTED",
+                        message="Limite diário gratuito de análises atingido. Compre créditos ou aguarde o reset amanhã.",
+                        status_code=403,
+                    )
+                raise
+            
             credits_left -= 1
             credit_used = True
             credit_message = "Crédito gasto"
-            t_deduct = perf_counter()
-            await deduct_credit(client, sub_id, credits_left, authorization)
             timing_ms["credit_deduct"] = (perf_counter() - t_deduct) * 1000
 
         ia_probability_percent = round(fake_score * 100, 1)

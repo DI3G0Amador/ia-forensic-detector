@@ -1,9 +1,10 @@
-from fastapi import APIRouter, HTTPException, Depends
+from fastapi import APIRouter, HTTPException, Depends, Request
 from fastapi.responses import Response
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from httpx import AsyncClient
 import json
 import logging
+import uuid
 
 logger = logging.getLogger(__name__)
 
@@ -22,6 +23,7 @@ security = HTTPBearer()
 
 @router.get("/{analysis_id}/download")
 async def download_report(
+    request: Request,
     analysis_id: AnalysisIdParam,
     credentials: HTTPAuthorizationCredentials = Depends(security),
 ):
@@ -136,8 +138,9 @@ async def download_report(
             pdf_bytes = generate_forensic_pdf(result_json)
 
             if should_consume_report_credit:
+                operation_key = getattr(request.state, "request_id", None) or str(uuid.uuid4())
                 try:
-                    await deduct_report_credit(client, sub_id, reports_left - 1)
+                    await deduct_report_credit(client, sub_id, operation_key=operation_key)
                     logger.info(
                         "report.download.credit_consumed analysis_id=%s user_id=%s reports_before=%s reports_after=%s",
                         analysis_id,

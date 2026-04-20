@@ -5,6 +5,7 @@ from typing import Any
 from fastapi import HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from slowapi.errors import RateLimitExceeded
 
 from .exceptions import DomainError
 
@@ -81,6 +82,17 @@ async def request_validation_exception_handler(
         details=exc.errors(),
     )
     return JSONResponse(status_code=422, content=payload)
+
+
+async def rate_limit_exceeded_handler(
+    request: Request, exc: RateLimitExceeded
+) -> JSONResponse:
+    payload = _error_payload(
+        request=request,
+        code="RATE_LIMIT_EXCEEDED",
+        message="Limite de requisições excedido. Tente novamente em instantes.",
+    )
+    return JSONResponse(status_code=429, content=payload)
 
 
 async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:

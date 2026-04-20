@@ -43,7 +43,7 @@ PlanIdParam = Annotated[
     ),
 ]
 
-PageParam = Annotated[int, Query(1, ge=1, description="Página (base 1).")]
+PageParam = Annotated[int, Query(ge=1, description="Página (base 1).")]
 PerPageParam = Annotated[
-    int, Query(10, ge=1, le=100, description="Itens por página (máximo 100).")
+    int, Query(ge=1, le=100, description="Itens por página (máximo 100).")
 ]

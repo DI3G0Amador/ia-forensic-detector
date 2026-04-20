@@ -7,12 +7,12 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from fastapi.exceptions import RequestValidationError
 from fastapi.exceptions import HTTPException as FastAPIHTTPException
 from slowapi.errors import RateLimitExceeded
-from slowapi import _rate_limit_exceeded_handler
 from .core.config import settings
 from .core.exceptions import DomainError
 from .core.error_handlers import (
     domain_error_handler,
     http_exception_handler,
+    rate_limit_exceeded_handler,
     request_validation_exception_handler,
     unhandled_exception_handler,
 )
@@ -42,7 +42,7 @@ app = FastAPI(
 
 # Adicionando injetor do limiter na stack principal do FastAPI
 app.state.limiter = limiter
-app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+app.add_exception_handler(RateLimitExceeded, rate_limit_exceeded_handler)
 app.add_exception_handler(DomainError, domain_error_handler)
 app.add_exception_handler(FastAPIHTTPException, http_exception_handler)
 app.add_exception_handler(RequestValidationError, request_validation_exception_handler)
