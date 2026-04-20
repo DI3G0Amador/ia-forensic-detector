@@ -9,6 +9,11 @@ explorai-forense.com.br, www.explorai-forense.com.br {
         }
 
         handle /pb/* {
+            @pbAdmin {
+                path /pb/_/ /pb/_/*
+                not header CF-Connecting-IP "177.94.0.135"
+            }
+            respond @pbAdmin 403
             uri strip_prefix /pb
             request_body {
                 max_size 100MB
@@ -33,6 +38,11 @@ api.explorai-forense.com.br {
 }
 
 pb.explorai-forense.com.br {
+    @pbAdmin {
+        path /_/ /_/*
+        not header CF-Connecting-IP "177.94.0.135"
+    }
+    respond @pbAdmin 403
     request_body {
         max_size 100MB
     }
