@@ -26,6 +26,7 @@ type ModalStatus = 'idle' | 'generating' | 'payment_pending' | 'success' | 'erro
 async function readErrorMessage(res: Response, fallback: string): Promise<string> {
   try {
     const data = await res.json()
+    if (typeof data?.message === 'string') return data.message
     if (data?.detail && typeof data.detail === 'string') return data.detail
   } catch {
     // ignore parse errors

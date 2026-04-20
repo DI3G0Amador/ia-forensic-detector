@@ -13,6 +13,8 @@ from ..services.pocketbase_service import (
     deduct_report_credit,
 )
 from ..services.pdf_service import generate_forensic_pdf
+from ..schemas.analysis_params import AnalysisIdParam
+from ..core.exceptions import DomainError
 
 router = APIRouter(tags=["Relatórios"])
 security = HTTPBearer()
@@ -20,7 +22,8 @@ security = HTTPBearer()
 
 @router.get("/{analysis_id}/download")
 async def download_report(
-    analysis_id: str, credentials: HTTPAuthorizationCredentials = Depends(security)
+    analysis_id: AnalysisIdParam,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
 ):
     """
     Busca os dados de uma análise no PocketBase e gera o PDF do laudo.
@@ -37,7 +40,11 @@ async def download_report(
         )
 
         if resp.status_code == 404:
-            raise HTTPException(status_code=404, detail="Laudo não encontrado.")
+            raise DomainError(
+                code="REPORT_NOT_FOUND",
+                message="Laudo não encontrado.",
+                status_code=404,
+            )
         resp.raise_for_status()
 
         analysis_data = resp.json()
@@ -55,8 +62,10 @@ async def download_report(
                 authenticated_user_id,
                 user_id_owner,
             )
-            raise HTTPException(
-                status_code=403, detail="Este laudo não pertence a você."
+            raise DomainError(
+                code="REPORT_FORBIDDEN",
+                message="Este laudo não pertence a você.",
+                status_code=403,
             )
 
         # Buscar plano atual
@@ -94,9 +103,10 @@ async def download_report(
                         plan,
                         reports_left,
                     )
-                    raise HTTPException(
+                    raise DomainError(
+                        code="REPORT_PAYMENT_REQUIRED",
+                        message="Este laudo exige assinatura Advanced/Pro, saldo de relatórios ou compra individual (R$ 49,90).",
                         status_code=402,
-                        detail="Este laudo exige assinatura Advanced/Pro, saldo de relatórios ou compra individual (R$ 49,90).",
                     )
 
         result_json = analysis_data.get("result_json")
@@ -112,8 +122,10 @@ async def download_report(
                 e,
                 str(result_json)[:300],
             )
-            raise HTTPException(
-                status_code=500, detail="Dados da análise inválidos para gerar o PDF."
+            raise DomainError(
+                code="REPORT_INVALID_DATA",
+                message="Dados da análise inválidos para gerar o PDF.",
+                status_code=500,
             )
 
         # Inserir o ID da análise nos dados para o PDF
@@ -140,9 +152,10 @@ async def download_report(
                         authenticated_user_id,
                         e,
                     )
-                    raise HTTPException(
+                    raise DomainError(
+                        code="REPORT_CREDIT_CONSUME_FAILED",
+                        message="Erro ao processar consumo de crédito.",
                         status_code=500,
-                        detail="Erro ao processar consumo de crédito.",
                     )
 
             logger.info(
@@ -166,4 +179,8 @@ async def download_report(
                 analysis_id,
                 e,
             )
-            raise HTTPException(status_code=500, detail=f"Erro ao gerar PDF: {str(e)}")
+            raise DomainError(
+                code="REPORT_GENERATION_FAILED",
+                message="Erro interno no servidor.",
+                status_code=500,
+            )

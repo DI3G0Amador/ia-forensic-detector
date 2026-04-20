@@ -34,8 +34,14 @@ export function useAnalysis() {
           if (error.code === 'ECONNABORTED') {
             throw new Error("A análise está levando mais tempo que o esperado devido ao tamanho da imagem ou alta carga no servidor. Tente novamente com uma imagem menor ou aguarde alguns instantes.");
           }
-          const detail = error.response?.data?.detail;
-          const errorMessage = Array.isArray(detail) ? detail[0].msg : detail;
+          const data = error.response?.data as { message?: string; detail?: string | Array<{ msg?: string }>; code?: string } | undefined;
+          const detail = data?.detail;
+          const message = data?.message;
+          const errorMessage = typeof detail === 'string'
+            ? detail
+            : Array.isArray(detail)
+              ? detail[0]?.msg
+              : message;
           throw new Error(errorMessage || error.message || "Erro na comunicação com o servidor.");
         }
         

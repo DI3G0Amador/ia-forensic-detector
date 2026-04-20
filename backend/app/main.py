@@ -1,11 +1,21 @@
+import uuid
 from fastapi import FastAPI
 from contextlib import asynccontextmanager
 from .services.ml_service import init_ml_model
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.base import BaseHTTPMiddleware
+from fastapi.exceptions import RequestValidationError
+from fastapi.exceptions import HTTPException as FastAPIHTTPException
 from slowapi.errors import RateLimitExceeded
 from slowapi import _rate_limit_exceeded_handler
 from .core.config import settings
+from .core.exceptions import DomainError
+from .core.error_handlers import (
+    domain_error_handler,
+    http_exception_handler,
+    request_validation_exception_handler,
+    unhandled_exception_handler,
+)
 
 # Import dos roteadores da aplicação
 # Certifique-se de que os arquivos em app/routers/ possuem a variável 'router = APIRouter()'
@@ -33,6 +43,10 @@ app = FastAPI(
 # Adicionando injetor do limiter na stack principal do FastAPI
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+app.add_exception_handler(DomainError, domain_error_handler)
+app.add_exception_handler(FastAPIHTTPException, http_exception_handler)
+app.add_exception_handler(RequestValidationError, request_validation_exception_handler)
+app.add_exception_handler(Exception, unhandled_exception_handler)
 
 # Configuração do Middleware de CORS (origens definidas no .env / config.py)
 app.add_middleware(
@@ -46,7 +60,9 @@ app.add_middleware(
 # Configuração de Headers de Segurança (HSTS, Anti-Sniffing, Anti-Clickjacking)
 class SecurityHeadersMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request, call_next):
+        request.state.request_id = request.headers.get("X-Request-ID") or str(uuid.uuid4())
         response = await call_next(request)
+        response.headers["X-Request-ID"] = request.state.request_id
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"

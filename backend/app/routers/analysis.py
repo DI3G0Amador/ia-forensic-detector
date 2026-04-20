@@ -9,6 +9,8 @@ from httpx import AsyncClient
 from asyncio import timeout as asyncio_timeout
 
 from ..schemas.response import AnalysisResponse
+from ..schemas.analysis_params import PageParam, PerPageParam, RecordIdParam
+from ..core.exceptions import DomainError
 from ..services.forense import analyze_image
 from ..services.pocketbase_service import (
     authenticate_user,
@@ -54,13 +56,14 @@ async def get_credits(credentials: HTTPAuthorizationCredentials = Depends(securi
         except HTTPException:
             raise
         except Exception as e:
-            raise HTTPException(status_code=500, detail=str(e))
+            logger.exception("analysis.get_credits_error")
+            raise HTTPException(status_code=500, detail="Erro interno no servidor.")
 
 
 @router.get("/history")
 async def get_history(
-    page: int = 1,
-    per_page: int = 10,
+    page: PageParam = 1,
+    per_page: PerPageParam = 10,
     credentials: HTTPAuthorizationCredentials = Depends(security),
 ):
     """Retorna o histórico de análises do usuário autenticado (paginado)."""
@@ -75,12 +78,13 @@ async def get_history(
         except HTTPException:
             raise
         except Exception as e:
-            raise HTTPException(status_code=500, detail=str(e))
+            logger.exception("analysis.get_history_error")
+            raise HTTPException(status_code=500, detail="Erro interno no servidor.")
 
 
 @router.delete("/history/{record_id}")
 async def delete_history_item(
-    record_id: str, credentials: HTTPAuthorizationCredentials = Depends(security)
+    record_id: RecordIdParam, credentials: HTTPAuthorizationCredentials = Depends(security)
 ):
     """Exclui um registro do histórico do usuário."""
     authorization = f"Bearer {credentials.credentials}"
@@ -97,7 +101,8 @@ async def delete_history_item(
         except HTTPException:
             raise
         except Exception as e:
-            raise HTTPException(status_code=500, detail=str(e))
+            logger.exception("analysis.delete_history_item_error record_id=%s", record_id)
+            raise HTTPException(status_code=500, detail="Erro interno no servidor.")
 
 
 @router.post("/analyze", response_model=AnalysisResponse)
@@ -118,8 +123,10 @@ async def analyze_endpoint(
     - Autenticação e informações de crédito vêm do PocketBase.
     """
     if not file.content_type.startswith("image/"):
-        raise HTTPException(
-            status_code=400, detail="O arquivo enviado não é uma imagem válida."
+        raise DomainError(
+            code="INPUT_INVALID_FILE_TYPE",
+            message="O arquivo enviado não é uma imagem válida.",
+            status_code=400,
         )
 
     t_total_start = perf_counter()
@@ -147,15 +154,17 @@ async def analyze_endpoint(
                 getattr(file, "size", None) is not None
                 and getattr(file, "size") > 100 * 1024 * 1024
             ):
-                raise HTTPException(
+                raise DomainError(
+                    code="INPUT_FILE_TOO_LARGE",
+                    message="Tamanho de arquivo excede o limite de 100MB.",
                     status_code=413,
-                    detail="Tamanho de arquivo excede o limite de 100MB.",
                 )
             image_bytes = await file.read()
             if len(image_bytes) > 100 * 1024 * 1024:
-                raise HTTPException(
+                raise DomainError(
+                    code="INPUT_FILE_TOO_LARGE",
+                    message="Tamanho de arquivo excede o limite de 100MB.",
                     status_code=413,
-                    detail="Tamanho de arquivo excede o limite de 100MB.",
                 )
             timing_ms["file_read"] = (perf_counter() - t_read) * 1000
 
@@ -170,22 +179,28 @@ async def analyze_endpoint(
                     )
             except asyncio.TimeoutError:
                 logger.error("Timeout na análise forense após 90s")
-                raise HTTPException(
+                raise DomainError(
+                    code="ANALYSIS_TIMEOUT",
+                    message="A análise está levando mais tempo que o esperado. A imagem pode ser muito grande ou o servidor está sobrecarregado. Tente uma imagem menor (até 10MB).",
                     status_code=504,
-                    detail="A análise está levando mais tempo que o esperado. A imagem pode ser muito grande ou o servidor está sobrecarregado. Tente uma imagem menor (até 10MB).",
                 )
             except Exception as e:
-                logger.error(f"Erro na análise forense: {e}")
+                logger.exception("analysis.forensic_processing_error")
                 raise HTTPException(
                     status_code=500,
-                    detail=f"Erro ao processar a imagem: {str(e)}",
+                    detail="Erro interno no servidor.",
                 )
             timing_ms["forensic"] = (perf_counter() - t_forensic) * 1000
 
             fake_score = result.get("fake_score", 0.0)
             classification = result.get("classification", "Incerto")
-        except ValueError as e:
-            raise HTTPException(status_code=400, detail=str(e))
+        except ValueError:
+            logger.warning("analysis.invalid_input_image")
+            raise DomainError(
+                code="INPUT_INVALID_IMAGE",
+                message="Imagem inválida ou corrompida.",
+                status_code=400,
+            )
 
         # Step removed: Confirmation flow is no longer used to improve performance.
 
@@ -208,9 +223,10 @@ async def analyze_endpoint(
         # 4. Gerenciar créditos se IA detectada
         if is_ia:
             if credits_left <= 0:
-                raise HTTPException(
+                raise DomainError(
+                    code="ANALYSIS_CREDITS_EXHAUSTED",
+                    message="Limite diário gratuito de análises atingido. Compre créditos ou aguarde o reset amanhã.",
                     status_code=403,
-                    detail="Limite diário gratuito de análises atingido. Compre créditos ou aguarde o reset amanhã.",
                 )
             credits_left -= 1
             credit_used = True

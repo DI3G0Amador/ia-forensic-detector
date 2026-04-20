@@ -10,6 +10,7 @@ from fastapi import HTTPException
 from httpx import AsyncClient, HTTPStatusError
 
 from ..core.config import settings
+from ..core.exceptions import DomainError
 
 logger = logging.getLogger(__name__)
 
@@ -60,9 +61,10 @@ async def _get_admin_token(client: AsyncClient) -> str:
             logger.error(
                 f"Erro Crítico: Falha ao autenticar Backend como Admin (ambos os endpoints): {e}"
             )
-            raise HTTPException(
+            raise DomainError(
+                code="POCKETBASE_ADMIN_AUTH_FAILED",
+                message="Erro de configuração de segurança interna (Admin Auth).",
                 status_code=500,
-                detail="Erro de configuração de segurança interna (Admin Auth)",
             )
 
 
@@ -78,11 +80,21 @@ async def authenticate_user(client: AsyncClient, authorization: str) -> str:
         return user_data["record"]["id"]
     except HTTPStatusError as e:
         if e.response.status_code == 401:
-            raise HTTPException(status_code=401, detail="Token inválido ou expirado")
-        raise HTTPException(status_code=400, detail="Erro ao autenticar usuário")
+            raise DomainError(
+                code="AUTH_INVALID_TOKEN",
+                message="Token inválido ou expirado.",
+                status_code=401,
+            )
+        raise DomainError(
+            code="AUTH_REFRESH_FAILED",
+            message="Erro ao autenticar usuário.",
+            status_code=400,
+        )
     except Exception:
-        raise HTTPException(
-            status_code=500, detail="Erro interno na comunicação de autenticação"
+        raise DomainError(
+            code="AUTH_INTERNAL_ERROR",
+            message="Erro interno na comunicação de autenticação.",
+            status_code=500,
         )
 
 
@@ -154,13 +166,13 @@ async def get_or_create_subscription(
 
         return sub_id, plan_type, credits_remaining, reports_remaining
 
-    except Exception as e:
-        import traceback
-
-        error_msg = f"Erro ao gerenciar assinatura: {str(e)}"
-        logger.error(error_msg)
-        logger.error(traceback.format_exc())
-        raise HTTPException(status_code=500, detail=f"Erro interno: {str(e)}")
+    except Exception:
+        logger.exception("pocketbase.get_or_create_subscription_error user_id=%s", user_id)
+        raise DomainError(
+            code="SUBSCRIPTION_INTERNAL_ERROR",
+            message="Erro interno no servidor.",
+            status_code=500,
+        )
 
 
 async def deduct_credit(

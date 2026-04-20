@@ -12,7 +12,7 @@ services:
       - ./pocketbase/pb_migrations:/pb_migrations
     environment:
       - POCKETBASE_ADMIN_EMAIL=admin@explorai.com
-      - POCKETBASE_ADMIN_PASSWORD=Senha@Segura1234
+      - POCKETBASE_ADMIN_PASSWORD=${POCKETBASE_ADMIN_PASSWORD}
     command: serve --http=0.0.0.0:8090 --dir=/pb_data
     healthcheck:
       test: [ "CMD", "wget", "--spider", "http://localhost:8090/api/health" ]

@@ -21,6 +21,7 @@ from tools.rotation_tool import analyze_rotation_stress
 from tools.statistical_tool import analyze_statistics
 from tools.signature_tool import check_ai_signatures
 from tools.deepfake_tool import analyze_deepfake
+from ..core.exceptions import ForensicProcessingError
 
 # Limite máximo de dimensão para as análises matemáticas pesadas (evitar OOM)
 MAX_IMAGE_DIMENSION = 4096
@@ -506,4 +507,4 @@ def analyze_image(image_data: bytes | str, allow_screenshot: bool = False) -> di
         import traceback
 
         print(traceback.format_exc())
-        raise ValueError(f"Erro no processamento forense: {str(e)}") from e
+        raise ForensicProcessingError("Falha no processamento forense.") from e

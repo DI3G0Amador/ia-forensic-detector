@@ -5,9 +5,11 @@ import re
 from fastapi import APIRouter, HTTPException, Depends, Request
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from httpx import AsyncClient, HTTPStatusError
-from pydantic import BaseModel
 
 from ..core.config import settings
+from ..core.exceptions import DomainError
+from ..schemas.analysis_params import AnalysisIdParam, PackIdParam, PlanIdParam
+from ..schemas.payments import PaymentRequest
 from ..services.billing_catalog import get_catalog, get_pack, get_plan
 from ..services.payment_service import AsaasService
 from ..services.pocketbase_service import (
@@ -23,10 +25,6 @@ security = HTTPBearer()
 
 PAID_EVENTS = {"PAYMENT_RECEIVED", "PAYMENT_CONFIRMED"}
 PAID_STATUSES = {"RECEIVED", "CONFIRMED", "RECEIVED_IN_CASH", "OVERDUE_RECEIVED"}
-
-
-class PaymentRequest(BaseModel):
-    cpf_cnpj: str | None = None
 
 
 def _safe_int(value, default: int = 0) -> int:
@@ -257,7 +255,11 @@ async def _create_checkout_pix(
     user_name = user.get("name") or user.get("email") or f"Usuario {user_id}"
     user_email = user.get("email")
     if not user_email:
-        raise HTTPException(status_code=400, detail="Usuário sem e-mail para cobrança")
+        raise DomainError(
+            code="PAYMENTS_USER_EMAIL_REQUIRED",
+            message="Usuário sem e-mail para cobrança.",
+            status_code=400,
+        )
 
     profile_document = _normalize_document(
         user.get("cpf_cnpj") or user.get("cpfCnpj") or user.get("cpf")
@@ -347,10 +349,7 @@ async def _create_checkout_pix(
         )
         raise HTTPException(
             status_code=502,
-            detail=(
-                "Falha ao gerar cobrança PIX no gateway de pagamento. "
-                f"Detalhe Asaas: {extracted}"
-            ),
+            detail="Falha ao gerar cobrança PIX no gateway de pagamento.",
         )
     except Exception as e:
         logger.error(
@@ -361,10 +360,7 @@ async def _create_checkout_pix(
         )
         raise HTTPException(
             status_code=500,
-            detail=(
-                "Falha ao iniciar cobrança PIX. Verifique configuração do Asaas "
-                "(API key, ambiente e webhook token)."
-            ),
+            detail="Falha ao iniciar cobrança PIX.",
         )
 
     await _attach_asaas_payment_id(client, purchase_id, pix_data["payment_id"])
@@ -406,7 +402,11 @@ async def _create_checkout_subscription(
     user_name = user.get("name") or user.get("email") or f"Usuario {user_id}"
     user_email = user.get("email")
     if not user_email:
-        raise HTTPException(status_code=400, detail="Usuário sem e-mail para cobrança")
+        raise DomainError(
+            code="PAYMENTS_USER_EMAIL_REQUIRED",
+            message="Usuário sem e-mail para cobrança.",
+            status_code=400,
+        )
 
     profile_document = _normalize_document(
         user.get("cpf_cnpj") or user.get("cpfCnpj") or user.get("cpf")
@@ -451,11 +451,15 @@ async def _create_checkout_subscription(
         extracted = _extract_asaas_error_message(body)
         raise HTTPException(
             status_code=502,
-            detail=f"Falha ao gerar Assinatura PIX no gateway de pagamento. Detalhe: {extracted}",
+            detail="Falha ao gerar Assinatura PIX no gateway de pagamento.",
         )
     except Exception as e:
         logger.error("checkout_sub.unexpected err=%s", e)
-        raise HTTPException(status_code=500, detail="Erro interno ao iniciar assinatura")
+        raise DomainError(
+            code="PAYMENTS_SUBSCRIPTION_INIT_FAILED",
+            message="Erro interno ao iniciar assinatura.",
+            status_code=500,
+        )
 
     payment_id = sub_data.get("payment_id")
     if payment_id:
@@ -602,7 +606,11 @@ async def cancel_subscription(credentials: HTTPAuthorizationCredentials = Depend
         current_plan = sub.get("plan_type", "free")
 
         if current_plan == "free":
-            raise HTTPException(status_code=400, detail="Você já está no plano gratuito.")
+            raise DomainError(
+                code="PAYMENTS_ALREADY_FREE_PLAN",
+                message="Você já está no plano gratuito.",
+                status_code=400,
+            )
 
         admin_token = await _get_admin_token(client)
         now = datetime.now(timezone.utc)
@@ -628,7 +636,7 @@ async def cancel_subscription(credentials: HTTPAuthorizationCredentials = Depend
 
 @router.post("/buy-report/{analysis_id}")
 async def buy_report(
-    analysis_id: str,
+    analysis_id: AnalysisIdParam,
     payload: PaymentRequest,
     credentials: HTTPAuthorizationCredentials = Depends(security),
 ):
@@ -642,12 +650,18 @@ async def buy_report(
             headers={"Authorization": admin_token},
         )
         if analysis_resp.status_code == 404:
-            raise HTTPException(status_code=404, detail="Análise não encontrada")
+            raise DomainError(
+                code="ANALYSIS_NOT_FOUND",
+                message="Análise não encontrada.",
+                status_code=404,
+            )
         analysis_resp.raise_for_status()
         owner_id = analysis_resp.json().get("user")
         if owner_id != user_id:
-            raise HTTPException(
-                status_code=403, detail="Esta análise não pertence a você"
+            raise DomainError(
+                code="ANALYSIS_FORBIDDEN",
+                message="Esta análise não pertence a você.",
+                status_code=403,
             )
 
         logger.info("buy_report.start user=%s analysis=%s", user_id, analysis_id)
@@ -666,13 +680,17 @@ async def buy_report(
 
 @router.post("/buy-credits/{pack_id}")
 async def buy_credits(
-    pack_id: str,
+    pack_id: PackIdParam,
     payload: PaymentRequest,
     credentials: HTTPAuthorizationCredentials = Depends(security),
 ):
     pack = get_pack(pack_id)
     if not pack or pack.get("type") != "credit_pack":
-        raise HTTPException(status_code=404, detail="Pacote de créditos inválido")
+        raise DomainError(
+            code="PAYMENTS_INVALID_CREDIT_PACK",
+            message="Pacote de créditos inválido.",
+            status_code=404,
+        )
 
     authorization = f"Bearer {credentials.credentials}"
     async with AsyncClient(timeout=10.0) as client:
@@ -693,13 +711,17 @@ async def buy_credits(
 
 @router.post("/subscribe/{plan_id}")
 async def subscribe_plan(
-    plan_id: str,
+    plan_id: PlanIdParam,
     payload: PaymentRequest,
     credentials: HTTPAuthorizationCredentials = Depends(security),
 ):
     plan = get_plan(plan_id)
     if not plan or plan_id == "free":
-        raise HTTPException(status_code=404, detail="Plano inválido para assinatura")
+        raise DomainError(
+            code="PAYMENTS_INVALID_PLAN",
+            message="Plano inválido para assinatura.",
+            status_code=404,
+        )
 
     authorization = f"Bearer {credentials.credentials}"
     async with AsyncClient(timeout=10.0) as client:
@@ -722,7 +744,11 @@ async def subscribe_plan(
 async def asaas_webhook(request: Request):
     token = request.headers.get("asaas-access-token")
     if token != settings.ASAAS_WEBHOOK_TOKEN:
-        raise HTTPException(status_code=401, detail="Webhook Token Inválido")
+        raise DomainError(
+            code="WEBHOOK_INVALID_TOKEN",
+            message="Webhook Token inválido.",
+            status_code=401,
+        )
 
     body = await request.json()
     event = body.get("event")
