@@ -1,0 +1,33 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          
+      - name: Install uv
+        run: pip install uv
+        
+      - name: Install dependencies
+        working-directory: backend
+        run: |
+          uv pip install -r requirements.txt --system
+          uv pip install pytest pytest-asyncio pyright --system
+        
+      - name: Run tests
+        working-directory: backend
+        run: uv run pytest app/tests/unit/ app/tests/integration/ -v

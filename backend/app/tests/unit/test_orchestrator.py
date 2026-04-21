@@ -13,7 +13,7 @@ from app.services.orchestrator import AdaptiveOrchestrator
 orchestrator = AdaptiveOrchestrator()
 
 
-def test_image(image_path: str, description: str) -> None:
+def run_image_test(image_path: str, description: str) -> None:
     path = Path(image_path)
     print(f"\n{'=' * 60}")
     print(f"TESTE: {description}")
@@ -64,4 +64,4 @@ if __name__ == "__main__":
     ]
 
     for path, desc in test_images:
-        test_image(path, desc)
+        run_image_test(path, desc)
