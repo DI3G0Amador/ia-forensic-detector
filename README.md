@@ -1,8 +1,18 @@
 # ExplorAI Forence — Detector Forense de Imagens IA
 
-![Logo](logo.jpg)
-
 O **ExplorAI Forence** é uma solução avançada de nível profissional projetada para identificar manipulações digitais e imagens geradas por Inteligência Artificial (Deepfakes, Midjourney, DALL-E, Flux, etc.). Através de um "ensemble" híbrido, a plataforma combina modelos de **Deep Learning (Vision Transformers)** com **Heurísticas Forenses Clássicas** para fornecer um veredito preciso e detalhado.
+
+## Arquitetura do Pipeline
+
+```mermaid
+flowchart LR
+    UI["React 19 + Tailwind v4"] --> API["FastAPI Backend"]
+    API --> ViT["PyTorch ViT Classifier"]
+    API --> Forensics["Forense Clássica (ELA / FFT / PRNU-CFA)"]
+    ViT --> Decision["Motor de Decisão & Veto"]
+    Forensics --> Decision
+    Decision --> DB["PocketBase + Logs"]
+```
 
 ## 🚀 Diferenciais Técnicos
 
